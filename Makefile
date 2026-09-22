@@ -77,7 +77,7 @@ restore-test:
 
 pitr-test:
 	@test -n "${PITR_TARGET}" || (echo 'Set PITR_TARGET, e.g. 2026-09-22 12:00:00+00' >&2; exit 2)
-	POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" ${COMPOSE} run --rm --entrypoint /usr/local/bin/restore-test.sh backup pitr
+	POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" ${COMPOSE} run --rm -e PITR_TARGET="${PITR_TARGET}" --entrypoint /usr/local/bin/restore-test.sh backup pitr
 
 run:
 	(devcontainer up --workspace-folder .)

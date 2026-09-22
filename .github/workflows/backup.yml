@@ -85,8 +85,9 @@ jobs:
               cat "/var/lib/pgbackrest/status/last-success-$class")
             pitr_target=$(date -u -d "@$((backup_start + 5))" '+%Y-%m-%d %H:%M:%S+00')
             echo "PITR target after $class backup: $pitr_target"
-            POSTGRES_PASSWORD="$POSTGRES_PASSWORD" PITR_TARGET="$pitr_target" \
-              $compose run --rm --entrypoint /usr/local/bin/restore-test.sh \
+            POSTGRES_PASSWORD="$POSTGRES_PASSWORD" $compose run --rm \
+              -e PITR_TARGET="$pitr_target" \
+              --entrypoint /usr/local/bin/restore-test.sh \
               backup pitr
           done
 
