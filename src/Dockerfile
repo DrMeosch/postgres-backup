@@ -5,6 +5,7 @@ RUN apt-get update \
         pgbackrest \
         cron \
         curl \
+        make \
         tzdata \
         util-linux \
         ca-certificates \
@@ -12,6 +13,7 @@ RUN apt-get update \
 
 COPY backup-entrypoint.sh /usr/local/bin/backup-entrypoint.sh
 COPY backup-cron /etc/pgbackrest/backup-cron
+COPY Makefile /opt/pgbackrest/Makefile
 COPY backup-runner.sh backup-catchup.sh backup-fast-scheduler.sh backup-healthcheck.sh restore-test.sh /usr/local/bin/
 
 RUN chmod 0755 /usr/local/bin/backup-entrypoint.sh \
@@ -20,3 +22,5 @@ RUN chmod 0755 /usr/local/bin/backup-entrypoint.sh \
         /usr/local/bin/backup-fast-scheduler.sh \
         /usr/local/bin/backup-healthcheck.sh \
         /usr/local/bin/restore-test.sh
+
+WORKDIR /opt/pgbackrest

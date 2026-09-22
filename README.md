@@ -155,6 +155,31 @@ The host PostgreSQL socket must allow the container's `postgres` user to
 connect, or the host's `pg_hba.conf` must provide an appropriate password-based
 rule. Verify the host's PostgreSQL UID/GID and NFS ownership before deployment.
 
+The production image includes `make` for interactive backup operations. Open a
+shell in the backup container, then run:
+
+```sh
+docker exec -it postgres-backup bash
+make list
+make restore
+```
+
+`make restore` restores the latest backup into a disposable PostgreSQL instance
+under `/tmp` and verifies a SQL connection. It does not touch the host
+PostgreSQL data directory. To select a backup set or exclude databases during
+the restore:
+
+```sh
+RESTORE_SET=20260922-090548F make restore
+RESTORE_DB_EXCLUDE=analytics,staging make restore
+```
+
+To verify point-in-time recovery in the separate instance:
+
+```sh
+PITR_TARGET='2026-09-22 12:00:00+00' make restore-pitr
+```
+
 ## Test commands
 
 With `POSTGRES_PASSWORD` set, useful commands include:

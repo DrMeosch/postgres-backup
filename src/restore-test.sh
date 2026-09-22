@@ -57,7 +57,7 @@ run_as_postgres pg_ctl -D "$target" -o "-k $socket_dir -p $port" -w start
 cleanup() { run_as_postgres pg_ctl -D "$target" -m fast -w stop >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
-PGHOST="$socket_dir" PGPORT="$port" PGUSER=postgres \
+run_as_postgres env PGHOST="$socket_dir" PGPORT="$port" PGUSER=postgres \
   PGPASSWORD="${PGPASSWORD:-}" psql -d postgres -v ON_ERROR_STOP=1 \
   -c 'select current_database(), current_timestamp;' >/dev/null
 
