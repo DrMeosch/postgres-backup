@@ -72,6 +72,51 @@ The repository and WAL archive should be placed on storage independent of the
 database host in production. The test Compose file uses local Docker volumes
 only to make the setup self-contained.
 
+## Production host PostgreSQL deployment
+
+For a host-installed PostgreSQL server, use
+`src/docker-compose.production.yml`. It starts only the backup container; it
+does not start PostgreSQL or publish a database service. The host PostgreSQL
+data directory and Unix-socket directory are mounted read-only, while the NFS
+repository is mounted at `/data-backups-psql`.
+
+Prepare the NFS mount and directories on the host:
+
+```sh
+mkdir -p /data-backups-psql/{pgbackrest,spool,log}
+```
+
+Set the host-specific values before starting the service:
+
+```sh
+export BACKUP_IMAGE_ORG=your-github-org
+export BACKUP_IMAGE_NAME=postgres-backup
+export BACKUP_IMAGE_TAG=latest
+export POSTGRES_PASSWORD='use-a-secret-value'
+export POSTGRES_DATA_DIR=/var/lib/postgresql/16/main
+export POSTGRES_SOCKET_DIR=/var/run/postgresql
+
+docker compose -f src/docker-compose.production.yml up -d
+```
+
+The host PostgreSQL installation must also have pgBackRest installed and a
+host-side pgBackRest configuration. Its `archive_command` must execute
+pgBackRest on the host, for example:
+
+```ini
+archive_mode = on
+archive_command = 'pgbackrest --stanza=main archive-push %p'
+```
+
+The host configuration must use the same stanza name and repository path,
+`/data-backups-psql/pgbackrest`, and must have permission to write to the NFS
+repository. The container cannot provide `archive-push` to a PostgreSQL
+process running outside Docker.
+
+The host PostgreSQL socket must allow the container's `postgres` user to
+connect, or the host's `pg_hba.conf` must provide an appropriate password-based
+rule. Verify the host's PostgreSQL UID/GID and NFS ownership before deployment.
+
 ## Test commands
 
 With `POSTGRES_PASSWORD` set, useful commands include:
