@@ -11,6 +11,20 @@ declare -a schedule=(
 )
 
 started=$(date +%s)
+record_pitr_target() {
+  local backup_class=$1
+  local result target
+
+  result=$(runuser -u postgres -- env \
+    PGHOST=/var/run/postgresql PGPORT=5432 PGUSER=postgres \
+    PGPASSWORD="${PGPASSWORD:-}" \
+    psql -At -d postgres -c \
+    "select to_char(clock_timestamp() - interval '1 second', 'YYYY-MM-DD HH24:MI:SS.USOF'), pg_switch_wal();")
+  target=${result%%|*}
+  printf '%s\n' "$target" > "/var/lib/pgbackrest/status/last-pitr-target-$backup_class"
+  echo "PITR target for $backup_class: $target"
+}
+
 for entry in "${schedule[@]}"; do
   read -r backup_class backup_type due_seconds <<<"$entry"
   elapsed=$(( $(date +%s) - started ))
@@ -23,6 +37,7 @@ for entry in "${schedule[@]}"; do
 
   echo "Running accelerated $backup_class backup."
   /usr/local/bin/backup-runner.sh "$backup_type" "$backup_class"
+  record_pitr_target "$backup_class"
 done
 
 echo "Accelerated backup schedule completed."
