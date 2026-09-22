@@ -5,6 +5,22 @@ export PGHOST=/var/run/postgresql
 export PGPORT=5432
 export PGUSER=postgres
 
+if [[ "$(id -u)" == 0 && -n "${POSTGRES_UID:-}" ]]; then
+  [[ "$POSTGRES_UID" =~ ^[0-9]+$ ]] || { echo "POSTGRES_UID must be numeric" >&2; exit 2; }
+  current_uid=$(id -u postgres)
+  if [[ "$current_uid" != "$POSTGRES_UID" ]]; then
+    usermod -u "$POSTGRES_UID" postgres
+  fi
+fi
+
+if [[ "$(id -u)" == 0 && -n "${POSTGRES_GID:-}" ]]; then
+  [[ "$POSTGRES_GID" =~ ^[0-9]+$ ]] || { echo "POSTGRES_GID must be numeric" >&2; exit 2; }
+  current_gid=$(id -g postgres)
+  if [[ "$current_gid" != "$POSTGRES_GID" ]]; then
+    groupmod -g "$POSTGRES_GID" postgres
+  fi
+fi
+
 echo "Preparing backup directories..."
 
 mkdir -p \

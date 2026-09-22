@@ -95,6 +95,8 @@ export BACKUP_IMAGE_TAG=latest
 export POSTGRES_PASSWORD='use-a-secret-value'
 export POSTGRES_DATA_DIR=/var/lib/postgresql/16/main
 export POSTGRES_SOCKET_DIR=/var/run/postgresql
+export POSTGRES_UID=$(stat -c '%u' /var/lib/postgresql/16/main)
+export POSTGRES_GID=$(stat -c '%g' /var/lib/postgresql/16/main)
 ```
 ```
 services:
@@ -113,6 +115,8 @@ services:
       PGPORT: ${PGPORT:-5432}
       PGUSER: ${PGUSER:-postgres}
       PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+      POSTGRES_UID: ${POSTGRES_UID:?POSTGRES_UID must be set}
+      POSTGRES_GID: ${POSTGRES_GID:?POSTGRES_GID must be set}
       BACKUP_ALERT_WEBHOOK: ${BACKUP_ALERT_WEBHOOK:-}
 
     entrypoint:
