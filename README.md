@@ -151,9 +151,32 @@ repository. The container uses `/data/pgbackrest` for the same repository. The
 container cannot provide `archive-push` to a PostgreSQL process running outside
 Docker.
 
-The host PostgreSQL socket must allow the container's `postgres` user to
-connect, or the host's `pg_hba.conf` must provide an appropriate password-based
-rule. Verify the host's PostgreSQL UID/GID and NFS ownership before deployment.
+The host PostgreSQL socket must allow password authentication for the
+`postgres` role. Add a rule before the default local `peer` rules in the host
+`pg_hba.conf`:
+
+```conf
+local   all   postgres   scram-sha-256
+```
+
+Ensure the role has a password matching `POSTGRES_PASSWORD`, then reload
+PostgreSQL:
+
+```sh
+sudo -u postgres psql -c "alter role postgres password 'use-a-secret-value';"
+sudo systemctl reload postgresql
+```
+
+Verify the mounted socket connection from the backup container:
+
+```sh
+docker exec -it postgres-backup psql \
+  -h /var/run/postgresql -U postgres -d postgres -W -c 'select 1;'
+```
+
+Do not rely on peer authentication unless the container's `postgres` UID is
+deliberately configured to match the host PostgreSQL UID. Verify the host's
+NFS ownership and PostgreSQL role password before deployment.
 
 The production image includes this repository's `Makefile` for interactive
 backup operations. Open a shell in the backup container, then run:
