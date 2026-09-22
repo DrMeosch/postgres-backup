@@ -3,6 +3,8 @@ name: PostgreSQL backup verification
 on:
   push:
     branches: [main, master]
+    paths-ignore:
+      - '.github/**'
   schedule:
     - cron: '17 3 * * 0'
   workflow_dispatch:
