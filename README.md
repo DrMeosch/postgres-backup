@@ -117,6 +117,8 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
       POSTGRES_UID: ${POSTGRES_UID:?POSTGRES_UID must be set}
       POSTGRES_GID: ${POSTGRES_GID:?POSTGRES_GID must be set}
+      # pgBackRest must see the same absolute path PostgreSQL reports.
+      PGBACKREST_PG1_PATH: ${POSTGRES_DATA_DIR:?POSTGRES_DATA_DIR must be set}
       BACKUP_ALERT_WEBHOOK: ${BACKUP_ALERT_WEBHOOK:-}
 
     entrypoint:
@@ -131,7 +133,7 @@ services:
 
     volumes:
       # Set POSTGRES_DATA_DIR to the host's actual PostgreSQL data directory.
-      - ${POSTGRES_DATA_DIR:?POSTGRES_DATA_DIR must be set}:/var/lib/postgresql/data:ro
+      - ${POSTGRES_DATA_DIR:?POSTGRES_DATA_DIR must be set}:${POSTGRES_DATA_DIR}:ro
       - ${POSTGRES_SOCKET_DIR:-/var/run/postgresql}:/var/run/postgresql:ro
 
       # The NFS mount must already exist on the host.
