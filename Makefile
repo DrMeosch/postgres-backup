@@ -95,6 +95,9 @@ pitr-test:
 run:
 	(devcontainer up --workspace-folder .)
 
+stop:
+	(docker ps -q --filter 'label=devcontainer.local_folder' | xargs -r docker stop)
+
 clean:
 	(docker compose -f src/docker-compose.yml down -v)
 
