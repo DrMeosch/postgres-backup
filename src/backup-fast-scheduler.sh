@@ -13,14 +13,22 @@ declare -a schedule=(
 started=$(date +%s)
 record_pitr_target() {
   local backup_class=$1
-  local result target
+  local target
 
-  result=$(runuser -u postgres -- env \
+  target=$(runuser -u postgres -- env \
     PGHOST=/var/run/postgresql PGPORT=5432 PGUSER=postgres \
     PGPASSWORD="${PGPASSWORD:-}" \
     psql -At -d postgres -c \
-    "select to_char(clock_timestamp() - interval '1 second', 'YYYY-MM-DD HH24:MI:SS.USOF'), pg_switch_wal();")
-  target=${result%%|*}
+    "select to_char(clock_timestamp(), 'YYYY-MM-DD HH24:MI:SS.USOF');")
+
+  runuser -u postgres -- env \
+    PGHOST=/var/run/postgresql PGPORT=5432 PGUSER=postgres \
+    PGPASSWORD="${PGPASSWORD:-}" \
+    psql -v ON_ERROR_STOP=1 -d postgres -c \
+    "create table if not exists pgbackrest_ci_pitr_marker (created_at timestamptz not null); \
+     insert into pgbackrest_ci_pitr_marker values (clock_timestamp()); \
+     select pg_switch_wal();" >/dev/null
+
   printf '%s\n' "$target" > "/var/lib/pgbackrest/status/last-pitr-target-$backup_class"
   echo "PITR target for $backup_class: $target"
 }
