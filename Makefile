@@ -3,7 +3,9 @@ TAG       = ${REGISTRY}:${VER}
 DOCKERFILE = src/Dockerfile
 DOCKERDIR = src
 
-.PHONY: qemu docker-multiarch-builder docker-multiarch arm64 amd64 manifests all test run stop clean restore-test pitr-test
+.PHONY: qemu docker-multiarch-builder docker-multiarch arm64 amd64 manifests all test compose-config build up down ps logs backup-incr backup-full backup-info backup-check db-check generate-wal run stop clean restore-test pitr-test
+
+COMPOSE = docker compose -f src/docker-compose.yml
 
 docker-multiarch: qemu docker-multiarch-builder amd64 arm64
 
@@ -26,16 +28,50 @@ manifests:
 
 all: arm64 amd64
 
-test:
-	POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" docker compose -f src/docker-compose.yml config >/dev/null
-	docker compose -f src/docker-compose.yml build
+test: compose-config build
+
+compose-config:
+	POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" ${COMPOSE} config >/dev/null
+
+build:
+	${COMPOSE} build
+
+up:
+	POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" ${COMPOSE} up -d --build
+
+down:
+	${COMPOSE} down
+
+ps:
+	POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" ${COMPOSE} ps
+
+logs:
+	POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" ${COMPOSE} logs -f --tail=100 backup
+
+backup-incr:
+	POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" ${COMPOSE} exec backup /usr/local/bin/backup-runner.sh incr
+
+backup-full:
+	POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" ${COMPOSE} exec backup /usr/local/bin/backup-runner.sh full
+
+backup-info:
+	POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" ${COMPOSE} exec backup runuser -u postgres -- env PGPASSWORD="${POSTGRES_PASSWORD}" pgbackrest --stanza=main info
+
+backup-check:
+	POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" ${COMPOSE} exec backup runuser -u postgres -- env PGPASSWORD="${POSTGRES_PASSWORD}" pgbackrest --stanza=main check
+
+db-check:
+	POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" ${COMPOSE} exec -T postgres pg_isready -U postgres -d postgres -h /var/run/postgresql
+
+generate-wal:
+	POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" ${COMPOSE} exec -T postgres psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c 'select pg_switch_wal();'
 
 restore-test:
-	POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" docker compose -f src/docker-compose.yml run --rm backup /usr/local/bin/restore-test.sh immediate
+	POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" ${COMPOSE} run --rm --entrypoint /usr/local/bin/restore-test.sh backup immediate
 
 pitr-test:
 	@test -n "${PITR_TARGET}" || (echo 'Set PITR_TARGET, e.g. 2026-09-22 12:00:00+00' >&2; exit 2)
-	POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" docker compose -f src/docker-compose.yml run --rm backup /usr/local/bin/restore-test.sh pitr
+	POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" ${COMPOSE} run --rm --entrypoint /usr/local/bin/restore-test.sh backup pitr
 
 run:
 	(devcontainer up --workspace-folder .)

@@ -30,15 +30,23 @@ done
 
 echo "PostgreSQL is available."
 
-if ! runuser -u postgres -- env PGPASSWORD="${PGPASSWORD}" pgbackrest \
-  --stanza=main \
-  info >/dev/null 2>&1; then
+archive_info_missing=false
+if [[ ! -f /var/lib/pgbackrest/archive/main/archive.info \
+  && ! -f /var/lib/pgbackrest/archive/main/archive.info.copy ]]; then
+  archive_info_missing=true
+fi
+
+if [[ "$archive_info_missing" == true ]]; then
   echo "Creating pgBackRest stanza..."
 
   runuser -u postgres -- env PGPASSWORD="${PGPASSWORD}" pgbackrest \
     --stanza=main \
     stanza-create
 
+fi
+
+if ! runuser -u postgres -- env PGPASSWORD="${PGPASSWORD}" pgbackrest \
+  --stanza=main info | grep -q 'status: ok'; then
   echo "Running initial full backup..."
 
   /usr/local/bin/backup-runner.sh full initial

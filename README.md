@@ -71,3 +71,26 @@ output.
 The repository and WAL archive should be placed on storage independent of the
 database host in production. The test Compose file uses local Docker volumes
 only to make the setup self-contained.
+
+## Test commands
+
+With `POSTGRES_PASSWORD` set, useful commands include:
+
+```sh
+make up                 # build and start the test stack
+make ps                 # show service status
+make logs               # follow backup logs
+make db-check           # check PostgreSQL readiness
+make backup-info        # list backup sets and WAL range
+make backup-check       # validate stanza and WAL archiving
+make backup-incr        # run an incremental backup now
+make backup-full        # run a full backup now
+make generate-wal       # force a WAL switch
+make restore-test       # restore and start a disposable copy
+```
+
+For PITR verification, provide a target timestamp:
+
+```sh
+make pitr-test PITR_TARGET='2026-09-22 09:05:50+00'
+```
