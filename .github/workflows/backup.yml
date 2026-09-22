@@ -1,0 +1,128 @@
+name: PostgreSQL backup verification
+
+on:
+  push:
+    branches: [main, master]
+  schedule:
+    - cron: '17 3 * * 0'
+  workflow_dispatch:
+
+env:
+  # Override these with repository variables or edit these defaults.
+  ORG: ${{ vars.BACKUP_IMAGE_ORG || github.repository_owner }}
+  IMAGE: ${{ vars.BACKUP_IMAGE_NAME || 'postgres-backup' }}
+  POSTGRES_PASSWORD: ci-test-password
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Start PostgreSQL and backup services
+        run: |
+          docker compose -f src/docker-compose.yml up -d --build
+
+      - name: Wait for the initial backup
+        run: |
+          for attempt in $(seq 1 90); do
+            if docker compose -f src/docker-compose.yml exec -T backup \
+              runuser -u postgres -- pgbackrest --stanza=main info 2>/dev/null \
+              | grep -q 'status: ok'; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose -f src/docker-compose.yml logs backup
+          exit 1
+
+      - name: Run accelerated backup schedule
+        env:
+          JITTER_SECONDS: 2
+        run: |
+          docker compose -f src/docker-compose.yml exec -T backup \
+            /usr/local/bin/backup-fast-scheduler.sh
+
+      - name: Verify backup classes and restore each class
+        run: |
+          set -Eeuo pipefail
+          compose='docker compose -f src/docker-compose.yml'
+
+          backup_info=$($compose exec -T backup runuser -u postgres -- \
+            pgbackrest --stanza=main info)
+          printf '%s\n' "$backup_info"
+          test "$(grep -c 'full backup:' <<<"$backup_info")" -ge 3
+          test "$(grep -c 'incr backup:' <<<"$backup_info")" -ge 1
+
+          for class in hourly daily weekly monthly; do
+            $compose exec -T backup test -s \
+              "/var/lib/pgbackrest/status/last-success-$class"
+          done
+
+          for class in hourly daily weekly monthly; do
+            label=$($compose exec -T backup \
+              cat "/var/lib/pgbackrest/status/last-success-label-$class")
+            test -n "$label"
+            echo "Restoring $class backup set $label"
+            POSTGRES_PASSWORD="$POSTGRES_PASSWORD" $compose run --rm \
+              --entrypoint /usr/local/bin/restore-test.sh \
+              -e RESTORE_SET="$label" backup immediate
+          done
+
+      - name: Verify point-in-time recovery between full backups
+        run: |
+          set -Eeuo pipefail
+          compose='docker compose -f src/docker-compose.yml'
+          for class in hourly daily weekly; do
+            backup_start=$($compose exec -T backup \
+              cat "/var/lib/pgbackrest/status/last-success-$class")
+            pitr_target=$(date -u -d "@$((backup_start + 5))" '+%Y-%m-%d %H:%M:%S+00')
+            echo "PITR target after $class backup: $pitr_target"
+            POSTGRES_PASSWORD="$POSTGRES_PASSWORD" PITR_TARGET="$pitr_target" \
+              $compose run --rm --entrypoint /usr/local/bin/restore-test.sh \
+              backup pitr
+          done
+
+      - name: Show backup logs on failure
+        if: failure()
+        run: docker compose -f src/docker-compose.yml logs backup
+
+      - name: Stop test services
+        if: always()
+        run: docker compose -f src/docker-compose.yml down -v
+
+  publish:
+    if: github.event_name == 'push'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push image
+        uses: docker/build-push-action@v6
+        with:
+          context: src
+          file: src/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/${{ env.ORG }}/${{ env.IMAGE }}:${{ github.sha }}
+            ghcr.io/${{ env.ORG }}/${{ env.IMAGE }}:latest

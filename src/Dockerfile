@@ -12,10 +12,11 @@ RUN apt-get update \
 
 COPY backup-entrypoint.sh /usr/local/bin/backup-entrypoint.sh
 COPY backup-cron /etc/pgbackrest/backup-cron
-COPY backup-runner.sh backup-catchup.sh backup-healthcheck.sh restore-test.sh /usr/local/bin/
+COPY backup-runner.sh backup-catchup.sh backup-fast-scheduler.sh backup-healthcheck.sh restore-test.sh /usr/local/bin/
 
 RUN chmod 0755 /usr/local/bin/backup-entrypoint.sh \
         /usr/local/bin/backup-runner.sh \
         /usr/local/bin/backup-catchup.sh \
+        /usr/local/bin/backup-fast-scheduler.sh \
         /usr/local/bin/backup-healthcheck.sh \
         /usr/local/bin/restore-test.sh

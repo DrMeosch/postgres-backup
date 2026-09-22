@@ -17,6 +17,10 @@ case "$mode" in
   *) echo "usage: restore-test.sh immediate|pitr" >&2; exit 2 ;;
 esac
 
+if [[ -n "${RESTORE_SET:-}" ]]; then
+  restore_args+=(--set="$RESTORE_SET")
+fi
+
 [[ "$target" == /tmp/* && "$target" != /tmp/ ]] || {
   echo 'RESTORE_TEST_PATH must be a disposable directory below /tmp' >&2
   exit 2

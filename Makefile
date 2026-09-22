@@ -3,7 +3,7 @@ TAG       = ${REGISTRY}:${VER}
 DOCKERFILE = src/Dockerfile
 DOCKERDIR = src
 
-.PHONY: qemu docker-multiarch-builder docker-multiarch arm64 amd64 manifests all test compose-config build up down ps logs backup-incr backup-full backup-catchup backup-info backup-check db-check generate-wal run stop clean restore-test pitr-test
+.PHONY: qemu docker-multiarch-builder docker-multiarch arm64 amd64 manifests all test compose-config build up down ps logs backup-incr backup-full backup-catchup backup-fast backup-info backup-check db-check generate-wal run stop clean restore-test pitr-test
 
 COMPOSE = docker compose -f src/docker-compose.yml
 
@@ -56,6 +56,9 @@ backup-full:
 
 backup-catchup:
 	POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" ${COMPOSE} exec backup /usr/local/bin/backup-catchup.sh
+
+backup-fast:
+	POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" ${COMPOSE} exec backup /usr/local/bin/backup-fast-scheduler.sh
 
 backup-info:
 	POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" ${COMPOSE} exec backup runuser -u postgres -- env PGPASSWORD="${POSTGRES_PASSWORD}" pgbackrest --stanza=main info

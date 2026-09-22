@@ -88,6 +88,7 @@ make backup-full        # run a full backup now
 make backup-catchup     # run a full backup only if today's full is missing
 make generate-wal       # force a WAL switch
 make restore-test       # restore and start a disposable copy
+make backup-fast        # run the accelerated CI schedule locally
 ```
 
 For PITR verification, provide a target timestamp:

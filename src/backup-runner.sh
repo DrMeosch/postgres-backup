@@ -2,6 +2,7 @@
 set -Eeuo pipefail
 
 backup_type=${1:?usage: backup-runner.sh incr|full [initial]}
+backup_class=${2:-$backup_type}
 case "$backup_type" in
   incr|full) ;;
   *) echo "Unsupported backup type: $backup_type" >&2; exit 2 ;;
@@ -28,12 +29,25 @@ run_backup() {
   fi
 }
 
+latest_backup_label() {
+  local info_command=(pgbackrest --stanza=main info)
+  if [[ "$(id -u)" == 0 ]]; then
+    runuser -u postgres -- env PGPASSWORD="${PGPASSWORD:-}" "${info_command[@]}"
+  else
+    env PGPASSWORD="${PGPASSWORD:-}" "${info_command[@]}"
+  fi | awk '/^[[:space:]]+(full|diff|incr) backup:/ { label=$3 } END { print label }'
+}
+
 if run_backup; then
+  label=$(latest_backup_label)
   printf '%s\n' "$started" > "$status_dir/last-success-$backup_type"
+  printf '%s\n' "$started" > "$status_dir/last-success-$backup_class"
+  printf '%s\n' "$label" > "$status_dir/last-success-label-$backup_class"
   printf '%s\n' "$started" > "$status_dir/last-success"
   echo "Completed $backup_type backup at $(date -u --iso-8601=seconds)."
 else
   printf '%s\n' "$started" > "$status_dir/last-failure-$backup_type"
+  printf '%s\n' "$started" > "$status_dir/last-failure-$backup_class"
   message="pgBackRest $backup_type backup failed on $(hostname) at $(date -u --iso-8601=seconds)"
   echo "$message" >&2
   if [[ -n "${BACKUP_ALERT_WEBHOOK:-}" ]]; then
