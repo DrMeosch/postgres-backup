@@ -85,6 +85,7 @@ make backup-info        # list backup sets and WAL range
 make backup-check       # validate stanza and WAL archiving
 make backup-incr        # run an incremental backup now
 make backup-full        # run a full backup now
+make backup-catchup     # run a full backup only if today's full is missing
 make generate-wal       # force a WAL switch
 make restore-test       # restore and start a disposable copy
 ```

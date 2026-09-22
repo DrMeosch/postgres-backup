@@ -45,12 +45,7 @@ if [[ "$archive_info_missing" == true ]]; then
 
 fi
 
-if ! runuser -u postgres -- env PGPASSWORD="${PGPASSWORD}" pgbackrest \
-  --stanza=main info | grep -q 'status: ok'; then
-  echo "Running initial full backup..."
-
-  /usr/local/bin/backup-runner.sh full initial
-fi
+/usr/local/bin/backup-catchup.sh
 
 echo "Checking pgBackRest configuration..."
 
