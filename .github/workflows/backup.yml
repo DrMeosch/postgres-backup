@@ -117,12 +117,25 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Normalize image name
+        id: image
+        run: |
+          image_repo=$(printf 'ghcr.io/%s/%s' "$ORG" "$IMAGE" | tr '[:upper:]' '[:lower:]')
+          echo "repository=$image_repo" >> "$GITHUB_OUTPUT"
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
       - name: Build and push image
         uses: docker/build-push-action@v6
         with:
           context: src
           file: src/Dockerfile
+          platforms: linux/amd64,linux/arm64
           push: true
           tags: |
-            ghcr.io/${{ env.ORG }}/${{ env.IMAGE }}:${{ github.sha }}
-            ghcr.io/${{ env.ORG }}/${{ env.IMAGE }}:latest
+            ${{ steps.image.outputs.repository }}:${{ github.sha }}
+            ${{ steps.image.outputs.repository }}:latest
