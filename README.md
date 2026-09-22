@@ -1,0 +1,73 @@
+# PostgreSQL backup solution
+
+This project runs pgBackRest against a PostgreSQL physical cluster. It creates:
+
+- hourly incremental backups;
+- daily full backups at 02:00 UTC;
+- weekly full backups at 03:00 UTC on Sunday;
+- monthly full backups at 04:00 UTC on the first day of the month.
+
+The database cluster is backed up as a whole. Physical backups cannot omit an
+individual database. `RESTORE_DB_EXCLUDE` can exclude databases during a
+restore test, but use separate logical backups if databases must be excluded
+from the stored backup itself.
+
+## Authentication
+
+Set `POSTGRES_PASSWORD` before starting the test Compose stack:
+
+```sh
+export POSTGRES_PASSWORD='use-a-secret-value'
+docker compose -f src/docker-compose.yml up -d
+```
+
+The password is used for PostgreSQL authentication. In production, provide it
+through the deployment system or a secret file rather than committing it.
+
+## Retention
+
+The policy follows a GFS-style target of at least 7 daily, 4 weekly, and 12
+monthly recovery points. Because pgBackRest counts all full backups together,
+and this schedule creates full backups every day, `repo1-retention-full=395`
+keeps approximately 13 months of full backup sets. `repo1-retention-archive=395`
+keeps the WAL required for those retained sets. Adjust these values to match
+the available storage and required recovery window.
+
+## Restore and PITR verification
+
+Run an isolated restore and start the restored cluster:
+
+```sh
+make restore-test POSTGRES_PASSWORD="$POSTGRES_PASSWORD"
+```
+
+To test point-in-time recovery, choose a timestamp for which WAL should exist:
+
+```sh
+make pitr-test POSTGRES_PASSWORD="$POSTGRES_PASSWORD" \
+  PITR_TARGET='2026-09-22 12:00:00+00'
+```
+
+Restore-time database exclusions may be supplied as a comma-separated list:
+
+```sh
+RESTORE_DB_EXCLUDE=analytics,staging make restore-test \
+  POSTGRES_PASSWORD="$POSTGRES_PASSWORD"
+```
+
+The restore test uses disposable directories under `/tmp` in the backup
+container and does not replace the running PostgreSQL data directory.
+
+## Monitoring and alerts
+
+Every scheduled job is serialized with a lock, records its last success or
+failure in the repository volume, and exits non-zero on failure. The backup
+service healthcheck fails if no backup has succeeded for 26 hours.
+
+Set `BACKUP_ALERT_WEBHOOK` to an HTTP endpoint accepting a form field named
+`text` to receive failure notifications. Logs are also sent to the container
+output.
+
+The repository and WAL archive should be placed on storage independent of the
+database host in production. The test Compose file uses local Docker volumes
+only to make the setup self-contained.

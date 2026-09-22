@@ -1,0 +1,45 @@
+{
+  "name": "app",
+  "build": {
+    // Path is relative to the devcontainer.json file.
+    "dockerfile": "Dockerfile"
+  },
+  "workspaceFolder": "/app",
+  "mounts": [
+    "source=${localWorkspaceFolder},target=/app,type=bind",
+    // "source=${localWorkspaceFolder}/../frontend,target=/workspace/frontend,type=bind,readonly",
+    // "source=${localWorkspaceFolder}/../shared,target=/workspace/shared,type=bind,readonly",
+    "source=${localEnv:HOME}/.codex/config.toml,target=/etc/codex/config.toml,type=bind,readonly"
+  ],
+  "shutdownAction": "stopContainer",
+  "remoteUser": "web",
+  "features": {
+    "ghcr.io/devcontainers/features/git:1": {},
+    "ghcr.io/devcontainers/features/common-utils:2": {},
+    "ghcr.io/devcontainers-extra/features/uv:1": {},
+    "ghcr.io/jungaretti/features/make:1": {}
+  },
+  // "postCreateCommand": "cd /workspace/backend/src && uv sync",
+  "remoteEnv": {
+    "PATH": "/home/web/.venv/bin:${containerEnv:PATH}"
+  },
+  "containerEnv": {
+    "UV_LINK_MODE": "copy",
+    "UV_PROJECT_ENVIRONMENT": "/home/web/.venv",
+    "PYTHONDONTWRITEBYTECODE": "1",
+    "PYTHONUNBUFFERED": "1",
+    "LITELLM_API_KEY": "${localEnv:OPENAI_API_KEY}"
+  },
+  // "runArgs": ["--env-file",".devcontainer/devcontainer.env"]
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-python.python",
+        "ms-python.vscode-pylance"
+      ]
+    }
+  },
+  "forwardPorts": [
+    8000
+  ]
+}

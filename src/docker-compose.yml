@@ -1,0 +1,97 @@
+services:
+  postgres:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    container_name: postgres
+
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+      TZ: UTC
+
+    command:
+      - postgres
+      - -c
+      - wal_level=replica
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_timeout=60s
+      - -c
+      - unix_socket_directories=/var/run/postgresql
+      - -c
+      - archive_command=pgbackrest --stanza=main archive-push %p
+
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - pgbackrest_repo:/var/lib/pgbackrest
+      - pgbackrest_spool:/var/spool/pgbackrest
+      - pgbackrest_logs:/var/log/pgbackrest
+      - postgres_socket:/var/run/postgresql
+      - ./pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
+
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U postgres -d postgres -h /var/run/postgresql",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  backup:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    container_name: postgres-backup
+
+    restart: unless-stopped
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+    environment:
+      TZ: UTC
+      PGHOST: /var/run/postgresql
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+      BACKUP_ALERT_WEBHOOK: ${BACKUP_ALERT_WEBHOOK:-}
+
+    entrypoint:
+      - /usr/local/bin/backup-entrypoint.sh
+
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/backup-healthcheck.sh"]
+      interval: 5m
+      timeout: 10s
+      retries: 3
+      start_period: 90m
+
+    volumes:
+      # The backup container must read the PostgreSQL data directory.
+      - pgdata:/var/lib/postgresql/data:ro
+
+      - pgbackrest_repo:/var/lib/pgbackrest
+      - pgbackrest_spool:/var/spool/pgbackrest
+      - pgbackrest_logs:/var/log/pgbackrest
+      - postgres_socket:/var/run/postgresql
+
+      - ./pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
+      - ./backup-cron:/etc/pgbackrest/backup-cron:ro
+
+volumes:
+  pgdata:
+  pgbackrest_repo:
+  pgbackrest_spool:
+  pgbackrest_logs:
+  postgres_socket:
