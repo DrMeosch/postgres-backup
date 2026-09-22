@@ -155,8 +155,8 @@ The host PostgreSQL socket must allow the container's `postgres` user to
 connect, or the host's `pg_hba.conf` must provide an appropriate password-based
 rule. Verify the host's PostgreSQL UID/GID and NFS ownership before deployment.
 
-The production image includes `make` for interactive backup operations. Open a
-shell in the backup container, then run:
+The production image includes this repository's `Makefile` for interactive
+backup operations. Open a shell in the backup container, then run:
 
 ```sh
 docker exec -it postgres-backup bash

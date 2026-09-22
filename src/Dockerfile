@@ -11,10 +11,10 @@ RUN apt-get update \
         ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-COPY backup-entrypoint.sh /usr/local/bin/backup-entrypoint.sh
-COPY backup-cron /etc/pgbackrest/backup-cron
+COPY src/backup-entrypoint.sh /usr/local/bin/backup-entrypoint.sh
+COPY src/backup-cron /etc/pgbackrest/backup-cron
 COPY Makefile /opt/pgbackrest/Makefile
-COPY backup-runner.sh backup-catchup.sh backup-fast-scheduler.sh backup-healthcheck.sh restore-test.sh /usr/local/bin/
+COPY src/backup-runner.sh src/backup-catchup.sh src/backup-fast-scheduler.sh src/backup-healthcheck.sh src/restore-test.sh /usr/local/bin/
 
 RUN chmod 0755 /usr/local/bin/backup-entrypoint.sh \
         /usr/local/bin/backup-runner.sh \

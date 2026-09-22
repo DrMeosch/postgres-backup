@@ -1,9 +1,9 @@
 # Modify these according to your needs
 TAG       = ${REGISTRY}:${VER}
 DOCKERFILE = src/Dockerfile
-DOCKERDIR = src
+DOCKERDIR = .
 
-.PHONY: qemu docker-multiarch-builder docker-multiarch arm64 amd64 manifests all test compose-config build up down ps logs backup-incr backup-full backup-catchup backup-fast backup-info backup-check db-check generate-wal run stop clean restore-test pitr-test
+.PHONY: qemu docker-multiarch-builder docker-multiarch arm64 amd64 manifests all test compose-config build up down ps logs backup-incr backup-full backup-catchup backup-fast backup-info backup-check db-check generate-wal list restore restore-pitr run stop clean restore-test pitr-test
 
 COMPOSE = docker compose -f src/docker-compose.yml
 
@@ -71,6 +71,19 @@ db-check:
 
 generate-wal:
 	POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" ${COMPOSE} exec -T postgres psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c 'select pg_switch_wal();'
+
+list:
+	runuser -u postgres -- env PGPASSWORD="$${PGPASSWORD:-}" pgbackrest --stanza=main info
+
+restore:
+	RESTORE_SET="${RESTORE_SET}" RESTORE_DB_EXCLUDE="${RESTORE_DB_EXCLUDE}" \
+	  /usr/local/bin/restore-test.sh immediate
+
+restore-pitr:
+	@test -n "${PITR_TARGET}" || (echo 'Set PITR_TARGET' >&2; exit 2)
+	PITR_TARGET="${PITR_TARGET}" RESTORE_SET="${RESTORE_SET}" \
+	RESTORE_DB_EXCLUDE="${RESTORE_DB_EXCLUDE}" \
+	  /usr/local/bin/restore-test.sh pitr
 
 restore-test:
 	POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" ${COMPOSE} run --rm --entrypoint /usr/local/bin/restore-test.sh backup immediate
