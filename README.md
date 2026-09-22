@@ -74,11 +74,11 @@ only to make the setup self-contained.
 
 ## Production host PostgreSQL deployment
 
-For a host-installed PostgreSQL server, use
-`src/docker-compose.production.yml`. It starts only the backup container; it
-does not start PostgreSQL or publish a database service. The host PostgreSQL
-data directory and Unix-socket directory are mounted read-only, while the NFS
-repository is mounted at `/data-backups-psql`.
+For a host-installed PostgreSQL server, add the following service to the
+production Compose file. It starts only the backup container; it does not
+start PostgreSQL or publish a database service. The host PostgreSQL data
+directory and Unix-socket directory are mounted read-only, while the NFS
+repository is mounted from `/data-backups-psql` into the container as `/data`.
 
 Prepare the NFS mount and directories on the host:
 
@@ -95,8 +95,45 @@ export BACKUP_IMAGE_TAG=latest
 export POSTGRES_PASSWORD='use-a-secret-value'
 export POSTGRES_DATA_DIR=/var/lib/postgresql/16/main
 export POSTGRES_SOCKET_DIR=/var/run/postgresql
+```
+```
+services:
+  postgres-backup:
+    image: ghcr.io/${BACKUP_IMAGE_ORG:?BACKUP_IMAGE_ORG must be set}/${BACKUP_IMAGE_NAME:-postgres-backup}:${BACKUP_IMAGE_TAG:-latest}
+    container_name: postgres-backup
+    restart: unless-stopped
 
-docker compose -f src/docker-compose.production.yml up -d
+    # PostgreSQL is running on the host. Host networking is useful for
+    # localhost TCP checks, while the Unix socket is mounted explicitly below.
+    network_mode: host
+
+    environment:
+      TZ: ${TZ:-UTC}
+      PGHOST: ${PGHOST:-/var/run/postgresql}
+      PGPORT: ${PGPORT:-5432}
+      PGUSER: ${PGUSER:-postgres}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+      BACKUP_ALERT_WEBHOOK: ${BACKUP_ALERT_WEBHOOK:-}
+
+    entrypoint:
+      - /usr/local/bin/backup-entrypoint.sh
+
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/backup-healthcheck.sh"]
+      interval: 5m
+      timeout: 10s
+      retries: 3
+      start_period: 90m
+
+    volumes:
+      # Set POSTGRES_DATA_DIR to the host's actual PostgreSQL data directory.
+      - ${POSTGRES_DATA_DIR:?POSTGRES_DATA_DIR must be set}:/var/lib/postgresql/data:ro
+      - ${POSTGRES_SOCKET_DIR:-/var/run/postgresql}:/var/run/postgresql:ro
+
+      # The NFS mount must already exist on the host.
+      - /data-backups-psql:/data
+
+      - ./pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
 ```
 
 The host PostgreSQL installation must also have pgBackRest installed and a
@@ -110,8 +147,9 @@ archive_command = 'pgbackrest --stanza=main archive-push %p'
 
 The host configuration must use the same stanza name and repository path,
 `/data-backups-psql/pgbackrest`, and must have permission to write to the NFS
-repository. The container cannot provide `archive-push` to a PostgreSQL
-process running outside Docker.
+repository. The container uses `/data/pgbackrest` for the same repository. The
+container cannot provide `archive-push` to a PostgreSQL process running outside
+Docker.
 
 The host PostgreSQL socket must allow the container's `postgres` user to
 connect, or the host's `pg_hba.conf` must provide an appropriate password-based

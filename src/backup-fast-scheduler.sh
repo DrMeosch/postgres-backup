@@ -29,7 +29,7 @@ record_pitr_target() {
      insert into pgbackrest_ci_pitr_marker values (clock_timestamp()); \
      select pg_switch_wal();" >/dev/null
 
-  printf '%s\n' "$target" > "/var/lib/pgbackrest/status/last-pitr-target-$backup_class"
+  printf '%s\n' "$target" > "/data/pgbackrest/status/last-pitr-target-$backup_class"
   echo "PITR target for $backup_class: $target"
 }
 

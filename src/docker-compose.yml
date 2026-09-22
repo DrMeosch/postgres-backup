@@ -29,9 +29,9 @@ services:
 
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - pgbackrest_repo:/var/lib/pgbackrest
-      - pgbackrest_spool:/var/spool/pgbackrest
-      - pgbackrest_logs:/var/log/pgbackrest
+      - pgbackrest_repo:/data/pgbackrest
+      - pgbackrest_spool:/data/spool
+      - pgbackrest_logs:/data/log
       - postgres_socket:/var/run/postgresql
       - ./pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
 
@@ -81,9 +81,9 @@ services:
       # The backup container must read the PostgreSQL data directory.
       - pgdata:/var/lib/postgresql/data:ro
 
-      - pgbackrest_repo:/var/lib/pgbackrest
-      - pgbackrest_spool:/var/spool/pgbackrest
-      - pgbackrest_logs:/var/log/pgbackrest
+      - pgbackrest_repo:/data/pgbackrest
+      - pgbackrest_spool:/data/spool
+      - pgbackrest_logs:/data/log
       - postgres_socket:/var/run/postgresql
 
       - ./pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro

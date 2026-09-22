@@ -65,12 +65,12 @@ jobs:
 
           for class in hourly daily weekly monthly; do
             $compose exec -T backup test -s \
-              "/var/lib/pgbackrest/status/last-success-$class"
+              "/data/pgbackrest/status/last-success-$class"
           done
 
           for class in hourly daily weekly monthly; do
             label=$($compose exec -T backup \
-              cat "/var/lib/pgbackrest/status/last-success-label-$class")
+              cat "/data/pgbackrest/status/last-success-label-$class")
             test -n "$label"
             echo "Restoring $class backup set $label"
             POSTGRES_PASSWORD="$POSTGRES_PASSWORD" $compose run --rm \
@@ -84,7 +84,7 @@ jobs:
           compose='docker compose -f src/docker-compose.yml'
           for class in hourly daily weekly; do
             pitr_target=$($compose exec -T backup \
-              cat "/var/lib/pgbackrest/status/last-pitr-target-$class")
+              cat "/data/pgbackrest/status/last-pitr-target-$class")
             echo "PITR target after $class backup: $pitr_target"
             POSTGRES_PASSWORD="$POSTGRES_PASSWORD" $compose run --rm \
               -e PITR_TARGET="$pitr_target" \

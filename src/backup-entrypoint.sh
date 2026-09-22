@@ -8,15 +8,15 @@ export PGUSER=postgres
 echo "Preparing backup directories..."
 
 mkdir -p \
-  /var/lib/pgbackrest \
-  /var/spool/pgbackrest \
-  /var/log/pgbackrest \
+  /data/pgbackrest \
+  /data/spool \
+  /data/log \
   /etc/cron.d
 
 chown -R postgres:postgres \
-  /var/lib/pgbackrest \
-  /var/spool/pgbackrest \
-  /var/log/pgbackrest
+  /data/pgbackrest \
+  /data/spool \
+  /data/log
 
 echo "Waiting for PostgreSQL..."
 
@@ -31,8 +31,8 @@ done
 echo "PostgreSQL is available."
 
 archive_info_missing=false
-if [[ ! -f /var/lib/pgbackrest/archive/main/archive.info \
-  && ! -f /var/lib/pgbackrest/archive/main/archive.info.copy ]]; then
+if [[ ! -f /data/pgbackrest/archive/main/archive.info \
+  && ! -f /data/pgbackrest/archive/main/archive.info.copy ]]; then
   archive_info_missing=true
 fi
 

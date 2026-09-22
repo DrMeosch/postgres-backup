@@ -8,7 +8,7 @@ case "$backup_type" in
   *) echo "Unsupported backup type: $backup_type" >&2; exit 2 ;;
 esac
 
-status_dir=/var/lib/pgbackrest/status
+status_dir=/data/pgbackrest/status
 mkdir -p "$status_dir"
 exec 9>/var/run/pgbackrest-backup.lock
 

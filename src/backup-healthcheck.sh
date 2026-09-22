@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-status_file=/var/lib/pgbackrest/status/last-success
+status_file=/data/pgbackrest/status/last-success
 [[ -s "$status_file" ]] || { echo "No successful backup recorded" >&2; exit 1; }
 
 last=$(<"$status_file")
