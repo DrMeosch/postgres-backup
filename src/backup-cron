@@ -1,10 +1,11 @@
 SHELL=/bin/bash
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+CRON_TZ=UTC
 
-10 * * * * postgres /usr/local/bin/backup-runner.sh incr >> /proc/1/fd/1 2>&1
+10 * * * * postgres /usr/local/bin/backup-runner.sh incr >> /data/log/cron-incr.log 2>&1
 
-0 2 * * * postgres /usr/local/bin/backup-runner.sh full >> /proc/1/fd/1 2>&1
+0 2 * * * postgres /usr/local/bin/backup-runner.sh full >> /data/log/cron-full.log 2>&1
 
-0 3 * * 0 postgres /usr/local/bin/backup-runner.sh full >> /proc/1/fd/1 2>&1
+0 3 * * 0 postgres /usr/local/bin/backup-runner.sh full >> /data/log/cron-full.log 2>&1
 
-0 4 1 * * postgres /usr/local/bin/backup-runner.sh full >> /proc/1/fd/1 2>&1
+0 4 1 * * postgres /usr/local/bin/backup-runner.sh full >> /data/log/cron-full.log 2>&1
