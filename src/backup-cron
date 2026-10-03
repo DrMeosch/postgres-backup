@@ -1,6 +1,7 @@
 SHELL=/bin/bash
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 CRON_TZ=UTC
+PGPASSFILE=/var/lib/postgresql/.pgpass
 
 10 * * * * postgres /usr/local/bin/backup-runner.sh incr >> /data/log/cron-incr.log 2>&1
 

@@ -21,21 +21,32 @@ started=$(date -u +%s)
 echo "Starting $backup_type backup at $(date -u --iso-8601=seconds)."
 
 pgbackrest_cmd=(pgbackrest --stanza=main --type="$backup_type" backup)
-run_backup() {
+run_pgbackrest() {
+  local -a command=("$@")
+
   if [[ "$(id -u)" == 0 ]]; then
-    runuser -u postgres -- env PGPASSWORD="${PGPASSWORD:-}" "${pgbackrest_cmd[@]}"
+    if [[ -n "${PGPASSWORD:-}" ]]; then
+      runuser -u postgres -- env PGPASSWORD="$PGPASSWORD" "${command[@]}"
+    else
+      runuser -u postgres -- "${command[@]}"
+    fi
   else
-    env PGPASSWORD="${PGPASSWORD:-}" "${pgbackrest_cmd[@]}"
+    if [[ -n "${PGPASSWORD:-}" ]]; then
+      env PGPASSWORD="$PGPASSWORD" "${command[@]}"
+    else
+      "${command[@]}"
+    fi
   fi
+}
+
+run_backup() {
+  run_pgbackrest "${pgbackrest_cmd[@]}"
 }
 
 latest_backup_label() {
   local info_command=(pgbackrest --stanza=main info)
-  if [[ "$(id -u)" == 0 ]]; then
-    runuser -u postgres -- env PGPASSWORD="${PGPASSWORD:-}" "${info_command[@]}"
-  else
-    env PGPASSWORD="${PGPASSWORD:-}" "${info_command[@]}"
-  fi | awk '/^[[:space:]]+(full|diff|incr) backup:/ { label=$3 } END { print label }'
+  run_pgbackrest "${info_command[@]}" |
+    awk '/^[[:space:]]+(full|diff|incr) backup:/ { label=$3 } END { print label }'
 }
 
 if run_backup; then
