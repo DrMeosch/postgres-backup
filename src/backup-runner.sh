@@ -10,7 +10,7 @@ esac
 
 status_dir=/data/pgbackrest/status
 mkdir -p "$status_dir"
-exec 9>/var/run/pgbackrest-backup.lock
+exec 9>"$status_dir/pgbackrest-backup.lock"
 
 if ! flock -n 9; then
   echo "A pgBackRest job is already running; skipping $backup_type backup."
