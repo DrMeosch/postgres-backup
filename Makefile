@@ -94,6 +94,7 @@ pitr-test:
 
 run:
 	(devcontainer up --workspace-folder .)
+	$(MAKE) shell
 
 stop:
 	(docker ps -q --filter 'label=devcontainer.local_folder' | xargs -r docker stop)

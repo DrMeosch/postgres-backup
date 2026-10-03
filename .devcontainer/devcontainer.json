@@ -1,5 +1,5 @@
 {
-  "name": "app",
+  "name": "postgres-backup",
   "build": {
     // Path is relative to the devcontainer.json file.
     "dockerfile": "Dockerfile"
@@ -7,28 +7,27 @@
   "workspaceFolder": "/app",
   "mounts": [
     "source=${localWorkspaceFolder},target=/app,type=bind",
-    // "source=${localWorkspaceFolder}/../frontend,target=/workspace/frontend,type=bind,readonly",
-    // "source=${localWorkspaceFolder}/../shared,target=/workspace/shared,type=bind,readonly",
-    "source=${localEnv:HOME}/.codex/config.toml,target=/etc/codex/config.toml,type=bind,readonly"
+    "source=${localEnv:HOME}/.codex/config.toml,target=/etc/codex/config.toml,type=bind,readonly",
+    "source=postgres-backup-node-home,target=/home/node/.codex,type=volume",
+    "source=${localEnv:HOME}/.codex/agents,target=/home/node/.codex/agents,type=bind,readonly"
   ],
   "shutdownAction": "stopContainer",
-  "remoteUser": "web",
+  "remoteUser": "node",
   "features": {
     "ghcr.io/devcontainers/features/git:1": {},
+    "ghcr.io/devcontainers/features/github-cli:1": {},
     "ghcr.io/devcontainers/features/common-utils:2": {},
-    "ghcr.io/devcontainers-extra/features/uv:1": {},
-    "ghcr.io/jungaretti/features/make:1": {}
+    "ghcr.io/jungaretti/features/make:1": {},
+    "ghcr.io/jungaretti/features/ripgrep:1": {},
+    "ghcr.io/eitsupi/devcontainer-features/jq-likes:2": {}
   },
   // "postCreateCommand": "cd /workspace/backend/src && uv sync",
   "remoteEnv": {
     "PATH": "/home/web/.venv/bin:${containerEnv:PATH}"
   },
   "containerEnv": {
-    "UV_LINK_MODE": "copy",
-    "UV_PROJECT_ENVIRONMENT": "/home/web/.venv",
-    "PYTHONDONTWRITEBYTECODE": "1",
-    "PYTHONUNBUFFERED": "1",
-    "LITELLM_API_KEY": "${localEnv:OPENAI_API_KEY}"
+    "LITELLM_API_KEY": "${localEnv:OPENAI_API_KEY}",
+    "GH_TOKEN": "${localEnv:GITHUB_TOKEN}"
   },
   // "runArgs": ["--env-file",".devcontainer/devcontainer.env"]
   "customizations": {
@@ -39,7 +38,5 @@
       ]
     }
   },
-  "forwardPorts": [
-    8000
-  ]
+  "forwardPorts": []
 }

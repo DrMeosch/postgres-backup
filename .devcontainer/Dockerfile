@@ -1,20 +1,14 @@
-FROM python:3.12-slim
+FROM node:bookworm-slim@sha256:662933cf47f013bc8e4beb31a6116448427a82057ba7c42c97e4c5ba766504c2
 
-RUN apt-get update \
-    && DEBIAN_FRONTEND=noninteractive ACCEPT_EULA=Y apt-get install -y --no-install-recommends \
-        curl \
-    && rm -rf /var/lib/apt/lists/*
+RUN mkdir -p /app || exit 0
+RUN mkdir -p /home/node/.local/npm/bin || exit 0
+RUN chown -R node:node /app /home/node
 
-RUN groupadd -g 1000 web
-RUN mkdir -p /home/web || exit 0
-RUN useradd -u 1000 -g 1000 web -s /bin/sh -d /home/web
-RUN chown -R web:web /home/web
 
-USER web
-RUN curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_INSTALLER_USE_RELEASES_OPENAI_COM=no sh
+ENV PATH="/home/node/.local/npm/bin:${PATH}"
+ENV NPM_CONFIG_PREFIX=/home/node/.local/npm
 
-COPY . /app
+USER node
+RUN npm install -g @openai/codex
 
 WORKDIR /app
-
-EXPOSE 8000
