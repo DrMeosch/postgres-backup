@@ -4,6 +4,7 @@ set -Eeuo pipefail
 export PGHOST=/var/run/postgresql
 export PGPORT=5432
 export PGUSER=postgres
+export PGPASSFILE=/var/lib/postgresql/.pgpass
 
 if [[ "$(id -u)" == 0 && -n "${POSTGRES_UID:-}" ]]; then
   [[ "$POSTGRES_UID" =~ ^[0-9]+$ ]] || { echo "POSTGRES_UID must be numeric" >&2; exit 2; }
@@ -19,6 +20,21 @@ if [[ "$(id -u)" == 0 && -n "${POSTGRES_GID:-}" ]]; then
   if [[ "$current_gid" != "$POSTGRES_GID" ]]; then
     groupmod -g "$POSTGRES_GID" postgres
   fi
+fi
+
+if [[ "$(id -u)" == 0 ]]; then
+  [[ -n "${PGPASSWORD:-}" ]] || {
+    echo "PGPASSWORD must be set to create /var/lib/postgresql/.pgpass" >&2
+    exit 2
+  }
+
+  pgpass_password=${PGPASSWORD//\\/\\\\}
+  pgpass_password=${pgpass_password//:/\\:}
+  pgpass_tmp=$(mktemp /var/lib/postgresql/.pgpass.XXXXXX)
+  printf '*:*:*:%s\n' "$pgpass_password" >"$pgpass_tmp"
+  chown postgres:postgres "$pgpass_tmp"
+  chmod 600 "$pgpass_tmp"
+  mv -f "$pgpass_tmp" /var/lib/postgresql/.pgpass
 fi
 
 echo "Preparing backup directories..."
