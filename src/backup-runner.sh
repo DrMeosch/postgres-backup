@@ -20,21 +20,23 @@ fi
 started=$(date -u +%s)
 echo "Starting $backup_type backup at $(date -u --iso-8601=seconds)."
 
+export PGPASSFILE=${PGPASSFILE:-/var/lib/postgresql/.pgpass}
+
 pgbackrest_cmd=(pgbackrest --stanza=main --type="$backup_type" backup)
 run_pgbackrest() {
   local -a command=("$@")
 
   if [[ "$(id -u)" == 0 ]]; then
     if [[ -n "${PGPASSWORD:-}" ]]; then
-      runuser -u postgres -- env PGPASSWORD="$PGPASSWORD" "${command[@]}"
+      runuser -u postgres -- env PGPASSFILE="$PGPASSFILE" PGPASSWORD="$PGPASSWORD" "${command[@]}"
     else
-      runuser -u postgres -- "${command[@]}"
+      runuser -u postgres -- env PGPASSFILE="$PGPASSFILE" "${command[@]}"
     fi
   else
     if [[ -n "${PGPASSWORD:-}" ]]; then
-      env PGPASSWORD="$PGPASSWORD" "${command[@]}"
+      env PGPASSFILE="$PGPASSFILE" PGPASSWORD="$PGPASSWORD" "${command[@]}"
     else
-      "${command[@]}"
+      env PGPASSFILE="$PGPASSFILE" "${command[@]}"
     fi
   fi
 }
