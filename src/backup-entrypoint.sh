@@ -35,6 +35,15 @@ if [[ "$(id -u)" == 0 ]]; then
   chown postgres:postgres "$pgpass_tmp"
   chmod 600 "$pgpass_tmp"
   mv -f "$pgpass_tmp" /var/lib/postgresql/.pgpass
+
+  postgres_home=$(getent passwd postgres | cut -d: -f6)
+  postgres_profile="$postgres_home/.bash_profile"
+  touch "$postgres_profile"
+  sed -i '/^[[:space:]]*export PGPASSWORD=/d' "$postgres_profile"
+  printf -v pgpassword_export 'export PGPASSWORD=%q\n' "$PGPASSWORD"
+  printf '%s' "$pgpassword_export" >>"$postgres_profile"
+  chown postgres:postgres "$postgres_profile"
+  chmod 600 "$postgres_profile"
 fi
 
 echo "Preparing backup directories..."
