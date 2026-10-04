@@ -1,133 +1,158 @@
-# CLAUDE.md
+# Project instructions
 
-## General Principles
+This repository builds and operates a PostgreSQL physical-backup service based
+on pgBackRest. The backup container mounts a PostgreSQL data directory, WAL
+socket, pgBackRest repository, spool directory, and log directory. It performs
+backups through pgBackRest and never creates logical per-database backups.
 
-Do not assume existing code, configuration, documentation, or workflows are correct. Question unclear or outdated patterns and improve them when appropriate
+`src/docker-compose.yml` is a self-contained development/test stack containing
+PostgreSQL and the backup container. The production-oriented deployment is
+documented in `README.md`: PostgreSQL runs on the host, while the backup-only
+container mounts the host data directory, Unix socket, and an NFS-backed
+repository.
 
-Prioritize, in order:
+## Operating model
 
-1. Correctness
-2. Security
-3. Reliability
-4. Performance
-5. Readability
-6. Maintainability
-7. Simplicity
+- PostgreSQL uses the `main` pgBackRest stanza.
+- The schedule is hourly incremental backups at minute 10, daily full backups
+  at 02:00 UTC, weekly full backups at 03:00 UTC on Sunday, and monthly full
+  backups at 04:00 UTC on the first day of the month.
+- Retention is 395 full backups and the WAL required for those backups. This
+  approximates a 13-month GFS window because the schedule creates full backups
+  daily.
+- The backup runner serializes jobs with a lock under
+  `/data/pgbackrest/status` and records success/failure timestamps there.
+- The container healthcheck fails when no backup has succeeded for 26 hours.
+- `BACKUP_ALERT_WEBHOOK`, when set, receives failure notifications as a form
+  field named `text`.
 
-Implement the smallest complete solution. Do not add speculative features, unnecessary abstractions, or configuration that was not requested
+Do not change schedule, retention, repository paths, or restore behavior without
+considering storage growth, WAL retention, recovery objectives, and the
+production deployment described in `README.md`.
 
-If the task is ambiguous or has materially different interpretations, state the assumptions and ask for clarification before making changes
+## Authentication and identity
 
-Prefer standard tools, official integrations, and established conventions over custom implementations
+`POSTGRES_PASSWORD` is required at container startup. The entrypoint writes it
+to `/var/lib/postgresql/.pgpass` with mode `0600`, owned by `postgres`, and
+sets `PGPASSFILE` for pgBackRest and PostgreSQL client commands. Scheduled jobs
+must work when cron does not provide `PGPASSWORD`; do not reintroduce commands
+that overwrite `PGPASSFILE` or set an empty `PGPASSWORD`.
 
-Keep changes focused. Avoid unrelated refactoring unless it is necessary for correctness, security, or maintainability
+The backup process normally runs as the `postgres` user. In the host-PostgreSQL
+deployment, `POSTGRES_UID` and `POSTGRES_GID` align the container user with the
+mounted data and repository ownership. Host PostgreSQL must permit password
+authentication on the mounted Unix socket; do not weaken authentication to
+make a container test pass.
 
-## Comments and Documentation
+Never commit passwords, webhook URLs, private keys, generated repositories, or
+database data. Use environment variables or the deployment system’s secret
+mechanism. Do not print credentials in diagnostics or logs.
 
-Do not add comments unless they are necessary to explain complex reasoning, document a required tool directive, suppress a specific check, or track a genuine follow-up task
+## Source layout
 
-Comments must be concise and explain why something is necessary, not restate what the code does
+- `src/Dockerfile`: image containing PostgreSQL client tools, pgBackRest, cron,
+  and the operational scripts.
+- `src/backup-entrypoint.sh`: prepares permissions and `.pgpass`, waits for
+  PostgreSQL, creates/checks the stanza, performs startup catch-up, installs
+  cron, and starts cron in the foreground.
+- `src/backup-runner.sh`: runs full/incremental backups, serializes jobs, and
+  records status.
+- `src/backup-catchup.sh`: runs a startup full backup only when today has no
+  full backup.
+- `src/backup-fast-scheduler.sh`: accelerated CI/PITR schedule; it is not the
+  production scheduler.
+- `src/restore-test.sh`: restores into disposable `/tmp` paths and verifies a
+  separate PostgreSQL instance; it must never target the live data directory.
+- `src/backup-cron`: UTC cron schedule copied into the running container.
+- `src/pgbackrest.conf`: repository, compression, async archive, logging, and
+  retention configuration.
+- `Makefile`: supported build, stack, backup, archive, and restore operations.
+- `README.md`: deployment, host PostgreSQL, NFS, restore, and troubleshooting
+  documentation.
 
-Update relevant documentation when behavior, configuration, interfaces, workflows, or operational procedures change
+## Change guidelines
 
-## Testing and Validation
+- Keep shell scripts Bash scripts using `set -Eeuo pipefail`; validate external
+  inputs at the boundary and preserve useful command failures.
+- Keep scheduled and manual backup paths behaviorally consistent. If a command
+  runs as root, explicitly transition to `postgres`; if it runs as `postgres`,
+  do not assume root-only permissions.
+- Preserve `.pgpass` ownership and `0600` permissions. Pass `PGPASSFILE`
+  explicitly across `runuser` boundaries where authentication is needed.
+- Keep repository and WAL operations idempotent and safe to retry. Do not add
+  destructive cleanup of Docker volumes, PostgreSQL data, or backup archives
+  to normal workflows.
+- Restore tests may remove only their validated disposable paths below `/tmp`.
+- Keep comments concise and explain why a non-obvious operational choice is
+  required.
+- Update `README.md` when schedule, environment variables, deployment mounts,
+  retention, restore behavior, or operator commands change.
 
-When adding a feature, add meaningful tests that verify the intended behavior
+## Validation
 
-When fixing a bug, add a regression test that fails without the fix and succeeds with it
+Before handing off a change:
 
-Do not add tests solely to increase coverage. Tests must provide useful failure signals
+```sh
+# Syntax and whitespace checks for script/config changes
+bash -n src/*.sh
+git diff --check
 
-Run the relevant tests, linters, formatters, validators, and build or deployment checks before finishing
+# Compose rendering and image build; POSTGRES_PASSWORD must be set
+make test POSTGRES_PASSWORD="$POSTGRES_PASSWORD"
+```
 
-If a required check cannot be run, explain why and identify what remains unverified
+## Docker workflows
 
-## Security and Secrets
+The Make targets wrap the local Compose stack, but direct Docker commands are
+also valid when diagnosing container behavior. The normal lifecycle is:
 
-Never commit secrets, credentials, private keys, tokens, or sensitive customer information
+```sh
+docker compose -f src/docker-compose.yml config
+docker compose -f src/docker-compose.yml build
+docker compose -f src/docker-compose.yml up -d
+docker compose -f src/docker-compose.yml ps
+docker compose -f src/docker-compose.yml logs -f --tail=100 backup
+docker compose -f src/docker-compose.yml down
+```
 
-Use environment variables, secret managers, or local configuration files for sensitive values
+Use `docker exec` for checks inside the running backup container, for example:
 
-Do not include secrets in chat messages, commits, issues, pull requests, logs, or documentation
+```sh
+docker exec postgres-backup pgbackrest --stanza=main info
+docker exec postgres-backup pgbackrest --stanza=main check
+docker exec postgres-backup tail -n 100 /data/log/cron-incr.log
+```
 
-Do not add names of customers or private organizations to public code, documentation, issues, or pull requests unless explicitly required
+Keep the password in the environment or secret-management system; do not put
+it in Docker command arguments, committed Compose files, or diagnostic output.
+Recreate the backup container after changing the image, entrypoint, cron file,
+or environment:
 
-Never pipe remote content directly into a shell
+```sh
+docker compose -f src/docker-compose.yml build backup
+docker compose -f src/docker-compose.yml up -d --force-recreate backup
+```
 
-For downloaded tools and artifacts:
+The `amd64`, `arm64`, and `manifests` Make targets use Docker Buildx and QEMU
+for multi-architecture image publication. They require explicit registry and
+version variables and should only be used when publishing is part of the
+requested change. Do not run volume deletion (`down -v`, `make clean`) during
+normal verification.
 
-- Pin versions explicitly
-- Use official sources
-- Download to a file before execution
-- Verify checksums or signatures when available
-- Avoid URLs using `latest`, `stable`, or other floating version labels
+For changes affecting runtime behavior, also use the narrowest relevant
+commands from the Makefile:
 
-Review permissions, exposed services, network access, and default credentials when changing infrastructure or deployment configuration
+```sh
+make up POSTGRES_PASSWORD="$POSTGRES_PASSWORD"
+make db-check POSTGRES_PASSWORD="$POSTGRES_PASSWORD"
+make backup-check POSTGRES_PASSWORD="$POSTGRES_PASSWORD"
+make backup-incr POSTGRES_PASSWORD="$POSTGRES_PASSWORD"
+make restore-test POSTGRES_PASSWORD="$POSTGRES_PASSWORD"
+```
 
-## Development Environment
+Use `make pitr-test PITR_TARGET='...'` or `make backup-fast` only when testing
+PITR and accelerated scheduling.
 
-This repository is a part of devcontainer
-
-## Repository and Git Workflow
-
-Inspect the repository status before starting work but do not use `git pull` or `git push`
-
-Preserve existing uncommitted changes. Do not overwrite, reset, or discard them without explicit permission
-
-Synchronize with the relevant remote branch before starting when it is safe to do so. Do not overwrite local work while synchronizing
-
-Follow the repository's existing branch and pull request conventions
-
-Use Conventional Commits when creating commit messages or pull request titles
-
-Do not create commits, tags, branches, releases, or pull requests unless explicitly requested
-
-Do not add tool or assistant attribution to commits, pull requests, issues, comments, or documentation
-
-Keep pull request descriptions synchronized with the changes
-
-Reference issue or ticket identifiers only when they are provided. Never invent identifiers
-
-## Code and Configuration Quality
-
-Prefer clear, direct solutions over clever or highly abstract designs
-
-Use early exits and small, focused units of work where they improve readability
-
-Prefer dependency injection over hard-coded external dependencies when testing or substitution is needed
-
-Avoid deeply nested logic, oversized files, god objects, and unnecessary file sprawl
-
-Validate external input at system boundaries
-
-Handle expected failures explicitly and preserve useful error context
-
-Do not hide errors, weaken security checks, or suppress validation failures without a documented reason
-
-Preserve backward compatibility unless the task explicitly allows breaking changes
-
-For infrastructure and automation, make operations repeatable, idempotent, observable, and safe to retry
-
-## Human-Facing Text
-
-Use clear, plain engineering language
-
-Do not use emojis or decorative wording
-
-Avoid exaggerated claims and unnecessary verbosity
-
-Use normal punctuation and complete sentences
-
-Do not describe generated work as human-authored when it was not
-
-For public-facing text, remove private context, internal names, and sensitive implementation details
-
-## Completion Checklist
-
-Before finishing:
-
-- Review the complete diff
-- Check for accidental secrets or generated files
-- Run relevant validation commands
-- Verify documentation and configuration are consistent
-- Report assumptions, limitations, and failed checks
+Inspect the complete diff, check for secrets, and report checks that could not
+be run. Do not create commits, branches, releases, or pushes unless explicitly
+requested.
