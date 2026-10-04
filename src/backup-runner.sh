@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
+postgres_profile=/var/lib/postgresql/.bash_profile
+if [[ "$(id -u)" != 0 && -r "$postgres_profile" ]]; then
+  # Cron does not start a login shell, so load the credentials written by the entrypoint.
+  source "$postgres_profile"
+fi
+
 backup_type=${1:?usage: backup-runner.sh incr|full [initial]}
 backup_class=${2:-$backup_type}
 case "$backup_type" in
