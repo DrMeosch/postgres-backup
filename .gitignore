@@ -1,15 +1,4 @@
-__pycache__
-.venv
-.pytest_cache
-.tmp
+.env
 .envrc
-.envrc.context
-.envrc.staging
-.envrc.prod
-.envrc.test
-.envrc.dev
+.tmp
 tmp
-*.egg-info/
-coverage.xml
-.coverage
-junit

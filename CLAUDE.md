@@ -32,10 +32,10 @@ production deployment described in `README.md`.
 
 ## Authentication and identity
 
-`POSTGRES_PASSWORD` is required at container startup. The entrypoint writes it
-to `/var/lib/postgresql/.pgpass` with mode `0600`, owned by `postgres`, and
-sets `PGPASSFILE` for pgBackRest and PostgreSQL client commands. Scheduled jobs
-must work when cron does not provide `PGPASSWORD`; do not reintroduce commands
+`PGPASSWORD` is required at container startup; the Compose files set it from
+`POSTGRES_PASSWORD`. The entrypoint writes it to `/var/lib/postgresql/.pgpass`
+with mode `0600`, owned by `postgres`, and sets `PGPASSFILE` for pgBackRest
+and PostgreSQL client commands. Scheduled jobs must work when cron does not provide `PGPASSWORD`; do not reintroduce commands
 that overwrite `PGPASSFILE` or set an empty `PGPASSWORD`.
 
 The backup process normally runs as the `postgres` user. In the host-PostgreSQL
