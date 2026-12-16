@@ -21,6 +21,10 @@ export POSTGRES_PASSWORD='use-a-secret-value'
 docker compose -f src/docker-compose.yml up -d
 ```
 
+Alternatively, copy `src/.env.example` to `src/.env`, which Compose reads
+automatically, and set a throwaway password there. `src/.env` is ignored by
+Git.
+
 The password is used for PostgreSQL authentication. In production, provide it
 through the deployment system or a secret file rather than committing it.
 
@@ -78,12 +82,15 @@ For a host-installed PostgreSQL server, add the following service to the
 production Compose file. It starts only the backup container; it does not
 start PostgreSQL or publish a database service. The host PostgreSQL data
 directory and Unix-socket directory are mounted read-only, while the NFS
-repository is mounted from `/data-backups-psql` into the container as `/data`.
+repository directory, `BACKUP_REPO_DIR` on the host, is mounted into the
+container as `/data`.
 
-Prepare the NFS mount and directories on the host:
+Prepare the NFS mount and directories on the host, setting `BACKUP_REPO_DIR` to
+the host path where the NFS share is mounted:
 
 ```sh
-mkdir -p /data-backups-psql/{pgbackrest,spool,log}
+export BACKUP_REPO_DIR=/mnt/postgres-backups
+mkdir -p "$BACKUP_REPO_DIR"/{pgbackrest,spool,log}
 ```
 
 Set the host-specific values before starting the service:
@@ -137,7 +144,7 @@ services:
       - ${POSTGRES_SOCKET_DIR:-/var/run/postgresql}:/var/run/postgresql:ro
 
       # The NFS mount must already exist on the host.
-      - /data-backups-psql:/data
+      - ${BACKUP_REPO_DIR:?BACKUP_REPO_DIR must be set}:/data
 
       - ./pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
 ```
@@ -152,7 +159,7 @@ archive_command = 'pgbackrest --stanza=main archive-push %p'
 ```
 
 The host configuration must use the same stanza name and repository path,
-`/data-backups-psql/pgbackrest`, and must have permission to write to the NFS
+`$BACKUP_REPO_DIR/pgbackrest`, and must have permission to write to the NFS
 repository. The container uses `/data/pgbackrest` for the same repository. The
 container cannot provide `archive-push` to a PostgreSQL process running outside
 Docker.
@@ -211,7 +218,8 @@ PITR_TARGET='2026-09-22 12:00:00+00' make restore-pitr
 
 ## Test commands
 
-With `POSTGRES_PASSWORD` set, useful commands include:
+With `POSTGRES_PASSWORD` set in the environment or in `src/.env`, useful
+commands include:
 
 ```sh
 make up                 # build and start the test stack

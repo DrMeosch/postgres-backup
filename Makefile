@@ -3,7 +3,7 @@ TAG       = ${REGISTRY}:${VER}
 DOCKERFILE = src/Dockerfile
 DOCKERDIR = .
 
-.PHONY: qemu docker-multiarch-builder docker-multiarch arm64 amd64 manifests all test compose-config build up down ps logs backup-incr backup-full backup-catchup backup-fast backup-info backup-check db-check generate-wal list restore restore-pitr run stop clean restore-test pitr-test
+.PHONY: qemu docker-multiarch-builder docker-multiarch arm64 amd64 manifests all test compose-config build up down ps logs backup-incr backup-full backup-catchup backup-fast backup-info backup-check db-check generate-wal list restore restore-pitr clean restore-test pitr-test
 
 COMPOSE = docker compose -f src/docker-compose.yml
 
@@ -31,46 +31,46 @@ all: arm64 amd64
 test: compose-config build
 
 compose-config:
-	POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" ${COMPOSE} config >/dev/null
+	${COMPOSE} config >/dev/null
 
 build:
 	${COMPOSE} build
 
 up:
-	POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" ${COMPOSE} up -d --build
+	${COMPOSE} up -d --build
 
 down:
 	${COMPOSE} down
 
 ps:
-	POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" ${COMPOSE} ps
+	${COMPOSE} ps
 
 logs:
-	POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" ${COMPOSE} logs -f --tail=100 backup
+	${COMPOSE} logs -f --tail=100 backup
 
 backup-incr:
-	POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" ${COMPOSE} exec backup /usr/local/bin/backup-runner.sh incr
+	${COMPOSE} exec backup /usr/local/bin/backup-runner.sh incr
 
 backup-full:
-	POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" ${COMPOSE} exec backup /usr/local/bin/backup-runner.sh full
+	${COMPOSE} exec backup /usr/local/bin/backup-runner.sh full
 
 backup-catchup:
-	POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" ${COMPOSE} exec backup /usr/local/bin/backup-catchup.sh
+	${COMPOSE} exec backup /usr/local/bin/backup-catchup.sh
 
 backup-fast:
-	POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" ${COMPOSE} exec backup /usr/local/bin/backup-fast-scheduler.sh
+	${COMPOSE} exec backup /usr/local/bin/backup-fast-scheduler.sh
 
 backup-info:
-	POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" ${COMPOSE} exec backup runuser -u postgres -- env PGPASSWORD="${POSTGRES_PASSWORD}" pgbackrest --stanza=main info
+	${COMPOSE} exec backup runuser -u postgres -- pgbackrest --stanza=main info
 
 backup-check:
-	POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" ${COMPOSE} exec backup runuser -u postgres -- env PGPASSWORD="${POSTGRES_PASSWORD}" pgbackrest --stanza=main check
+	${COMPOSE} exec backup runuser -u postgres -- pgbackrest --stanza=main check
 
 db-check:
-	POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" ${COMPOSE} exec -T postgres pg_isready -U postgres -d postgres -h /var/run/postgresql
+	${COMPOSE} exec -T postgres pg_isready -U postgres -d postgres -h /var/run/postgresql
 
 generate-wal:
-	POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" ${COMPOSE} exec -T postgres psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c 'select pg_switch_wal();'
+	${COMPOSE} exec -T postgres psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c 'select pg_switch_wal();'
 
 list:
 	runuser -u postgres -- env PGPASSWORD="$${PGPASSWORD:-}" pgbackrest --stanza=main info
@@ -86,21 +86,11 @@ restore-pitr:
 	  /usr/local/bin/restore-test.sh pitr
 
 restore-test:
-	POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" ${COMPOSE} run --rm --entrypoint /usr/local/bin/restore-test.sh backup immediate
+	${COMPOSE} run --rm --entrypoint /usr/local/bin/restore-test.sh backup immediate
 
 pitr-test:
 	@test -n "${PITR_TARGET}" || (echo 'Set PITR_TARGET, e.g. 2026-09-22 12:00:00+00' >&2; exit 2)
-	POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" ${COMPOSE} run --rm -e PITR_TARGET="${PITR_TARGET}" --entrypoint /usr/local/bin/restore-test.sh backup pitr
-
-run:
-	(devcontainer up --workspace-folder .)
-	$(MAKE) shell
-
-stop:
-	(docker ps -q --filter 'label=devcontainer.local_folder' | xargs -r docker stop)
+	${COMPOSE} run --rm -e PITR_TARGET="${PITR_TARGET}" --entrypoint /usr/local/bin/restore-test.sh backup pitr
 
 clean:
 	(docker compose -f src/docker-compose.yml down -v)
-
-shell:
-	devcontainer exec --workspace-folder . bash
