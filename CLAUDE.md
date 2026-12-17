@@ -53,8 +53,11 @@ mechanism. Do not print credentials in diagnostics or logs.
 - `src/Dockerfile`: image containing PostgreSQL client tools, pgBackRest, cronn
   (pinned release, checksum verified), and the operational scripts.
 - `src/backup-entrypoint.sh`: prepares permissions and `.pgpass`, waits for
-  PostgreSQL, creates/checks the stanza, performs startup catch-up, and execs
-  cronn as `postgres` in the foreground under `tini`.
+  PostgreSQL, creates/checks the stanza, performs startup catch-up, and runs
+  cronn as `postgres` in the foreground under `tini`. It forwards stop signals
+  to the running step and exits non-zero if cronn exits on its own.
+- `src/test-entrypoint.sh`: stubbed checks of that behavior (`make
+  entrypoint-test`); it needs Docker but not PostgreSQL.
 - `src/backup-runner.sh`: runs full/incremental backups, serializes jobs, and
   records status.
 - `src/backup-catchup.sh`: runs a startup full backup only when today has no
@@ -150,6 +153,7 @@ make db-check POSTGRES_PASSWORD="$POSTGRES_PASSWORD"
 make backup-check POSTGRES_PASSWORD="$POSTGRES_PASSWORD"
 make backup-incr POSTGRES_PASSWORD="$POSTGRES_PASSWORD"
 make restore-test POSTGRES_PASSWORD="$POSTGRES_PASSWORD"
+make entrypoint-test POSTGRES_PASSWORD="$POSTGRES_PASSWORD"
 ```
 
 Use `make pitr-test PITR_TARGET='...'` or `make backup-fast` only when testing

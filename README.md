@@ -79,9 +79,9 @@ only to make the setup self-contained.
 ## Scheduler and logs
 
 [cronn](https://github.com/umputun/cronn) runs the schedule in
-`src/backup-jobs.yml`. It runs as the `postgres` user under `tini`, the
-container's init process, started by the entrypoint after the startup checks
-and the catch-up backup. All schedule times are UTC whatever `TZ` the container has.
+`src/backup-jobs.yml`. The entrypoint runs under `tini`, the container's init
+process, and starts cronn as the `postgres` user after the startup checks and
+the catch-up backup. All schedule times are UTC whatever `TZ` the container has.
 Jobs inherit the container environment except `PGPASSWORD`; they authenticate
 through `.pgpass`.
 
@@ -99,6 +99,13 @@ if today has none. cronn's resume mode is off, so an interrupted job is not
 replayed on start, and no job has a timeout, so a long full backup is never
 cut short. Set `stop_grace_period` to at least 30 seconds, as in the
 examples.
+
+A stop during the startup catch-up backup is handled the same way: the signal
+reaches the backup, the entrypoint waits for it and exits with status 143, and
+no success or failure is recorded. If cronn exits without being asked to, for
+example because `backup-jobs.yml` is invalid (cronn then exits 0), the
+entrypoint exits non-zero so the container is restarted or reported at once
+rather than staying up without a schedule.
 
 ### Web dashboard
 
@@ -297,6 +304,7 @@ make backup-full        # run a full backup now
 make backup-catchup     # run a full backup only if today's full is missing
 make generate-wal       # force a WAL switch
 make restore-test       # restore and start a disposable copy
+make entrypoint-test    # check the entrypoint's stop and cronn failure handling
 make backup-fast        # run the accelerated CI schedule locally
 ```
 

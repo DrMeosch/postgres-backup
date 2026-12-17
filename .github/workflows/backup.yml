@@ -68,6 +68,11 @@ jobs:
             done
             exit 1'
 
+      - name: Verify entrypoint stop and failure handling
+        run: |
+          image=$(docker compose -f src/docker-compose.yml images --quiet backup)
+          src/test-entrypoint.sh "$image"
+
       - name: Run accelerated backup schedule
         env:
           JITTER_SECONDS: 2

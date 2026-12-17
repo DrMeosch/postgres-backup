@@ -1,6 +1,65 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
+# As PID 1 this script would ignore SIGTERM and never reap the processes that
+# backup jobs leave behind, so run it under tini. Under an init that is
+# already present (for example `docker run --init`) this is skipped.
+if [[ "$$" == 1 ]]; then
+  exec tini -- "$0" "$@"
+fi
+
+# A stop during the startup steps or while cronn runs must reach the running
+# backup. Each step runs in the background and is waited for, because bash only
+# handles a trapped signal once the foreground command has finished.
+child=
+child_target=
+stopping=false
+# shellcheck disable=SC2329 # invoked through the trap below
+on_stop() {
+  trap '' TERM INT
+  stopping=true
+  if [[ -n "$child" ]]; then
+    kill -TERM -- "$child_target" 2>/dev/null || kill -TERM "$child" 2>/dev/null || true
+  fi
+}
+trap on_stop TERM INT
+
+# wait_for_child sets child_status to the exit status of the current child.
+wait_for_child() {
+  child_status=0
+  while :; do
+    wait "$child" && child_status=0 || child_status=$?
+    kill -0 "$child" 2>/dev/null || break
+  done
+  child=
+  child_target=
+}
+
+# run_step runs a startup command in its own process group, so a stop signals
+# everything it started (pgBackRest included) and the step ends before this
+# script exits with 143. No backup status is recorded for an interrupted step.
+run_step() {
+  if [[ "$stopping" == true ]]; then
+    exit 143
+  fi
+  local group
+  setsid "$@" &
+  child=$!
+  child_target=-$child
+  group=$child
+  wait_for_child
+  # The step's own process can end first (a stop kills it at once) while the
+  # backup it started is still shutting down, so wait for the whole group.
+  while kill -0 -- "-$group" 2>/dev/null; do
+    sleep 0.2
+  done
+  if [[ "$stopping" == true ]]; then
+    echo "Stopped by signal during startup." >&2
+    exit 143
+  fi
+  return "$child_status"
+}
+
 export PGHOST=/var/run/postgresql
 export PGPORT=5432
 export PGUSER=postgres
@@ -101,12 +160,12 @@ esac
 
 echo "Waiting for PostgreSQL..."
 
-until runuser -u postgres -- pg_isready \
+until run_step runuser -u postgres -- pg_isready \
   --host=/var/run/postgresql \
   --port=5432 \
   --username=postgres \
   >/dev/null 2>&1; do
-  sleep 2
+  run_step sleep 2
 done
 
 echo "PostgreSQL is available."
@@ -120,23 +179,23 @@ fi
 if [[ "$archive_info_missing" == true ]]; then
   echo "Creating pgBackRest stanza..."
 
-  runuser -u postgres -- env PGPASSWORD="${PGPASSWORD}" pgbackrest \
+  run_step runuser -u postgres -- env PGPASSWORD="${PGPASSWORD}" pgbackrest \
     --stanza=main \
     stanza-create
 
 fi
 
-/usr/local/bin/backup-catchup.sh
+run_step /usr/local/bin/backup-catchup.sh
 
 echo "Checking pgBackRest configuration..."
 
-runuser -u postgres -- env PGPASSWORD="${PGPASSWORD}" pgbackrest \
+run_step runuser -u postgres -- env PGPASSWORD="${PGPASSWORD}" pgbackrest \
   --stanza=main \
   check
 
 echo "Available backups:"
 
-runuser -u postgres -- env PGPASSWORD="${PGPASSWORD}" pgbackrest \
+run_step runuser -u postgres -- env PGPASSWORD="${PGPASSWORD}" pgbackrest \
   --stanza=main \
   info
 
@@ -160,7 +219,20 @@ if [[ "$(id -u)" == 0 ]]; then
   cronn_cmd=(setpriv --reuid=postgres --regid=postgres --init-groups "${cronn_cmd[@]}")
 fi
 
-# tini is PID 1: it forwards SIGTERM to cronn and reaps the processes that
-# jobs leave behind, which cronn does not. Without it a stop waits for
-# defunct pgBackRest helpers until cronn's 5 second kill timeout.
-exec tini -- "${cronn_cmd[@]}"
+# cronn handles SIGTERM itself (it stops running jobs, then exits), so only
+# cronn is signalled here, not its process group.
+"${cronn_cmd[@]}" &
+child=$!
+child_target=$child
+wait_for_child
+cronn_status=$child_status
+
+if [[ "$stopping" == true ]]; then
+  exit "$cronn_status"
+fi
+
+# cronn exits 0 when it cannot load its job file, which would leave a container
+# that runs but never schedules a backup. Treat any exit not caused by a stop
+# as a failure so the container stops and is restarted or reported.
+echo "cronn exited unexpectedly with status $cronn_status; no backups are scheduled." >&2
+exit "$((cronn_status == 0 ? 1 : cronn_status))"

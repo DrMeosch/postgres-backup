@@ -3,7 +3,7 @@ TAG       = ${REGISTRY}:${VER}
 DOCKERFILE = src/Dockerfile
 DOCKERDIR = .
 
-.PHONY: qemu docker-multiarch-builder docker-multiarch arm64 amd64 manifests all test compose-config build up down ps logs backup-incr backup-full backup-catchup backup-fast backup-info backup-check db-check generate-wal list restore restore-pitr clean restore-test pitr-test
+.PHONY: qemu docker-multiarch-builder docker-multiarch arm64 amd64 manifests all test compose-config build up down ps logs backup-incr backup-full backup-catchup backup-fast backup-info backup-check db-check generate-wal list restore restore-pitr clean restore-test pitr-test entrypoint-test
 
 COMPOSE = docker compose -f src/docker-compose.yml
 
@@ -29,6 +29,9 @@ manifests:
 all: arm64 amd64
 
 test: compose-config build
+
+entrypoint-test: build
+	src/test-entrypoint.sh "$$(${COMPOSE} config --images | grep -- '-backup$$')"
 
 compose-config:
 	${COMPOSE} config >/dev/null
