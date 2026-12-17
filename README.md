@@ -120,7 +120,10 @@ environment variables on the backup container:
 | `CRONN_WEB_ADDRESS` | Listen address, default `127.0.0.1:8080`. |
 | `CRONN_WEB_BASE_URL` | Path prefix when served behind a reverse proxy, for example `/cronn`. |
 
-Other `CRONN_*` variables are ignored with a warning. Create the hash with:
+Other `CRONN_*` variables are passed through to cronn. Do not set
+`CRONN_COMMAND`, `CRONN_RESUME` or `CRONN_UPDATE_ENABLE`: they change what runs,
+and resume is off on purpose because the startup catch-up covers missed full
+backups. Create the hash with:
 
 ```sh
 htpasswd -nBC 10 cronn | cut -d: -f2
@@ -134,8 +137,11 @@ The production container uses host networking, so the dashboard listens on the
 host's network. Keep the default `127.0.0.1` or use a private address, and put
 an authenticating TLS-terminating reverse proxy in front of it, because the
 login is plain HTTP. Never expose the port to an untrusted network. An
-authenticated user can start and stop the configured backup jobs but cannot
-edit their commands. The dashboard keeps its job history in
+authenticated user can start and stop the configured backup jobs and enable or
+disable them, but cannot edit their commands. A disabled job stays disabled
+until the container is recreated, and the healthcheck only notices after 26
+hours without a successful backup. Set `CRONN_WEB_DISABLE_MANUAL=true` (off by
+default) to remove manual runs for a read-only dashboard. The dashboard keeps its job history in
 `/var/lib/cronn/cronn.db` inside the container. It is disposable and is lost
 when the container is recreated; pgBackRest, the status files and the logs
 remain the record of the backups.

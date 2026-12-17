@@ -117,19 +117,10 @@ chown -R postgres:postgres \
   /data/spool \
   /data/log
 
-# cronn reads every CRONN_* variable, so only the dashboard settings below are
-# supported; drop anything else rather than let a stray variable change the
-# scheduler (for example by resuming interrupted jobs).
-for name in $(compgen -e CRONN_); do
-  case "$name" in
-    CRONN_WEB_ENABLED|CRONN_WEB_ADDRESS|CRONN_WEB_BASE_URL|CRONN_WEB_PASSWORD_HASH)
-      [[ -n "${!name}" ]] || unset "$name"
-      ;;
-    *)
-      echo "Ignoring unsupported variable $name" >&2
-      unset "$name"
-      ;;
-  esac
+# Compose passes unset dashboard settings as empty strings, and an empty value
+# would override cronn's own default.
+for name in CRONN_WEB_ENABLED CRONN_WEB_ADDRESS CRONN_WEB_BASE_URL CRONN_WEB_PASSWORD_HASH; do
+  [[ -n "${!name:-}" ]] || unset "$name"
 done
 
 case "${CRONN_WEB_ENABLED:-false}" in
@@ -219,11 +210,19 @@ if [[ "$(id -u)" == 0 ]]; then
   cronn_cmd=(setpriv --reuid=postgres --regid=postgres --init-groups "${cronn_cmd[@]}")
 fi
 
+if [[ "$stopping" == true ]]; then
+  exit 143
+fi
+
 # cronn handles SIGTERM itself (it stops running jobs, then exits), so only
 # cronn is signalled here, not its process group.
 "${cronn_cmd[@]}" &
 child=$!
 child_target=$child
+# A stop that arrived before child was set had nothing to forward to.
+if [[ "$stopping" == true ]]; then
+  kill -TERM "$child" 2>/dev/null || true
+fi
 wait_for_child
 cronn_status=$child_status
 
