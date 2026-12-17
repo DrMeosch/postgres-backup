@@ -178,6 +178,11 @@ fi
 
 run_step /usr/local/bin/backup-catchup.sh
 
+# The catch-up runs as root and creates the lock and status files; the scheduled
+# jobs run as postgres and must be able to write them.
+run_step mkdir -p /data/pgbackrest/status
+run_step chown -R postgres:postgres /data/pgbackrest/status
+
 echo "Checking pgBackRest configuration..."
 
 run_step runuser -u postgres -- env PGPASSWORD="${PGPASSWORD}" pgbackrest \
