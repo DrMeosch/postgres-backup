@@ -47,6 +47,27 @@ jobs:
           docker compose -f src/docker-compose.yml logs backup
           exit 1
 
+      - name: Verify the cronn scheduler
+        run: |
+          set -Eeuo pipefail
+          compose='docker compose -f src/docker-compose.yml'
+
+          # cronn starts after the startup checks and schedules the four jobs.
+          for attempt in $(seq 1 30); do
+            test "$($compose logs backup | grep -c 'INFO  first:')" -eq 4 && break
+            sleep 2
+          done
+          test "$($compose logs backup | grep -c 'INFO  first:')" -eq 4
+
+          # cronn runs as the postgres user.
+          $compose exec -T backup sh -c '
+            for proc in /proc/[0-9]*; do
+              if [ "$(cat "$proc/comm" 2>/dev/null)" = cronn ]; then
+                test "$(stat -c %U "$proc")" = postgres && exit 0
+              fi
+            done
+            exit 1'
+
       - name: Run accelerated backup schedule
         env:
           JITTER_SECONDS: 2

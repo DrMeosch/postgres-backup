@@ -51,13 +51,53 @@ echo "Preparing backup directories..."
 mkdir -p \
   /data/pgbackrest \
   /data/spool \
-  /data/log \
-  /etc/cron.d
+  /data/log
 
 chown -R postgres:postgres \
   /data/pgbackrest \
   /data/spool \
   /data/log
+
+# cronn reads every CRONN_* variable, so only the dashboard settings below are
+# supported; drop anything else rather than let a stray variable change the
+# scheduler (for example by resuming interrupted jobs).
+for name in $(compgen -e CRONN_); do
+  case "$name" in
+    CRONN_WEB_ENABLED|CRONN_WEB_ADDRESS|CRONN_WEB_BASE_URL|CRONN_WEB_PASSWORD_HASH)
+      [[ -n "${!name}" ]] || unset "$name"
+      ;;
+    *)
+      echo "Ignoring unsupported variable $name" >&2
+      unset "$name"
+      ;;
+  esac
+done
+
+case "${CRONN_WEB_ENABLED:-false}" in
+  true)
+    # shellcheck disable=SC2016 # the dollar signs are literal regex characters
+    bcrypt_hash_re='^\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}$'
+    [[ "${CRONN_WEB_PASSWORD_HASH:-}" =~ $bcrypt_hash_re ]] || {
+      echo "CRONN_WEB_PASSWORD_HASH must be a bcrypt hash when CRONN_WEB_ENABLED=true" >&2
+      exit 2
+    }
+    # Host networking exposes every interface, so default to loopback only.
+    export CRONN_WEB_ADDRESS=${CRONN_WEB_ADDRESS:-127.0.0.1:8080}
+    # Job history is disposable and stays off the NFS-backed /data, where
+    # SQLite locking is unreliable.
+    export CRONN_WEB_DB_PATH=/var/lib/cronn/cronn.db
+    mkdir -p /var/lib/cronn
+    chown postgres:postgres /var/lib/cronn
+    echo "Web dashboard enabled on $CRONN_WEB_ADDRESS"
+    ;;
+  false)
+    unset CRONN_WEB_ENABLED CRONN_WEB_ADDRESS CRONN_WEB_BASE_URL CRONN_WEB_PASSWORD_HASH
+    ;;
+  *)
+    echo "CRONN_WEB_ENABLED must be true or false" >&2
+    exit 2
+    ;;
+esac
 
 echo "Waiting for PostgreSQL..."
 
@@ -94,17 +134,33 @@ runuser -u postgres -- env PGPASSWORD="${PGPASSWORD}" pgbackrest \
   --stanza=main \
   check
 
-echo "Installing cron schedule..."
-
-cp /etc/pgbackrest/backup-cron /etc/cron.d/pgbackrest
-chmod 0644 /etc/cron.d/pgbackrest
-
 echo "Available backups:"
 
 runuser -u postgres -- env PGPASSWORD="${PGPASSWORD}" pgbackrest \
   --stanza=main \
   info
 
-echo "Starting cron..."
+echo "Starting cronn..."
 
-exec cron -f
+# Jobs inherit this environment, including TZ, so they label backups like the
+# manual commands do; the schedule itself is pinned to UTC in backup-jobs.yml.
+# PGPASSWORD is dropped so that, as under cron, jobs authenticate through
+# .pgpass and the profile the runner loads.
+cronn_cmd=(
+  env -u PGPASSWORD
+  HOME="$(getent passwd postgres | cut -d: -f6)"
+  /usr/local/bin/cronn
+  --file=/etc/pgbackrest/backup-jobs.yml
+  --dedup
+  --log.enabled
+  # A dashboard user must not be able to run arbitrary commands as postgres.
+  --web.disable-command-edit
+)
+if [[ "$(id -u)" == 0 ]]; then
+  cronn_cmd=(setpriv --reuid=postgres --regid=postgres --init-groups "${cronn_cmd[@]}")
+fi
+
+# tini is PID 1: it forwards SIGTERM to cronn and reaps the processes that
+# jobs leave behind, which cronn does not. Without it a stop waits for
+# defunct pgBackRest helpers until cronn's 5 second kill timeout.
+exec tini -- "${cronn_cmd[@]}"

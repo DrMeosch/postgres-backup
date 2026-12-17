@@ -35,7 +35,7 @@ production deployment described in `README.md`.
 `PGPASSWORD` is required at container startup; the Compose files set it from
 `POSTGRES_PASSWORD`. The entrypoint writes it to `/var/lib/postgresql/.pgpass`
 with mode `0600`, owned by `postgres`, and sets `PGPASSFILE` for pgBackRest
-and PostgreSQL client commands. Scheduled jobs must work when cron does not provide `PGPASSWORD`; do not reintroduce commands
+and PostgreSQL client commands. Scheduled jobs must work when cronn does not provide `PGPASSWORD`; do not reintroduce commands
 that overwrite `PGPASSFILE` or set an empty `PGPASSWORD`.
 
 The backup process normally runs as the `postgres` user. In the host-PostgreSQL
@@ -50,11 +50,11 @@ mechanism. Do not print credentials in diagnostics or logs.
 
 ## Source layout
 
-- `src/Dockerfile`: image containing PostgreSQL client tools, pgBackRest, cron,
-  and the operational scripts.
+- `src/Dockerfile`: image containing PostgreSQL client tools, pgBackRest, cronn
+  (pinned release, checksum verified), and the operational scripts.
 - `src/backup-entrypoint.sh`: prepares permissions and `.pgpass`, waits for
-  PostgreSQL, creates/checks the stanza, performs startup catch-up, installs
-  cron, and starts cron in the foreground.
+  PostgreSQL, creates/checks the stanza, performs startup catch-up, and execs
+  cronn as `postgres` in the foreground under `tini`.
 - `src/backup-runner.sh`: runs full/incremental backups, serializes jobs, and
   records status.
 - `src/backup-catchup.sh`: runs a startup full backup only when today has no
@@ -63,7 +63,9 @@ mechanism. Do not print credentials in diagnostics or logs.
   production scheduler.
 - `src/restore-test.sh`: restores into disposable `/tmp` paths and verifies a
   separate PostgreSQL instance; it must never target the live data directory.
-- `src/backup-cron`: UTC cron schedule copied into the running container.
+- `src/backup-jobs.yml`: UTC schedule read by cronn. Each job runs through
+  `src/backup-job.sh`, which prefixes the output for the container log and
+  appends it to `/data/log/cron-*.log`.
 - `src/pgbackrest.conf`: repository, compression, async archive, logging, and
   retention configuration.
 - `Makefile`: supported build, stack, backup, archive, and restore operations.

@@ -76,6 +76,63 @@ The repository and WAL archive should be placed on storage independent of the
 database host in production. The test Compose file uses local Docker volumes
 only to make the setup self-contained.
 
+## Scheduler and logs
+
+[cronn](https://github.com/umputun/cronn) runs the schedule in
+`src/backup-jobs.yml`. It runs as the `postgres` user under `tini`, the
+container's init process, started by the entrypoint after the startup checks
+and the catch-up backup. All schedule times are UTC whatever `TZ` the container has.
+Jobs inherit the container environment except `PGPASSWORD`; they authenticate
+through `.pgpass`.
+
+The output of every scheduled job, stdout and stderr, goes to the container log
+(`docker logs`, `make logs`). Each line is prefixed with the job and its start
+time, for example `[hourly 20260922T091000Z]`, and cronn adds `executing`,
+`completed` and `next` lines with timestamps. The same output without the
+prefix is appended to `/data/log/cron-incr.log` and `/data/log/cron-full.log`.
+
+When the container stops, cronn sends SIGTERM to a running job and SIGKILL
+after 5 seconds, then exits. The interrupted backup is not recorded as a
+success, and its lock is released with the process. The next backup resumes or
+discards the partial one, and the startup catch-up runs a full backup
+if today has none. cronn's resume mode is off, so an interrupted job is not
+replayed on start, and no job has a timeout, so a long full backup is never
+cut short. Set `stop_grace_period` to at least 30 seconds, as in the
+examples.
+
+### Web dashboard
+
+cronn can serve a dashboard with job history, live output and manual runs. It
+is off by default and has no default password. Enable it with these
+environment variables on the backup container:
+
+| Variable | Meaning |
+| --- | --- |
+| `CRONN_WEB_ENABLED` | `true` enables the dashboard. `false` or unset keeps it off; any other value stops the container at startup. |
+| `CRONN_WEB_PASSWORD_HASH` | Required when enabled: a bcrypt hash of the password. The user name is `cronn`. |
+| `CRONN_WEB_ADDRESS` | Listen address, default `127.0.0.1:8080`. |
+| `CRONN_WEB_BASE_URL` | Path prefix when served behind a reverse proxy, for example `/cronn`. |
+
+Other `CRONN_*` variables are ignored with a warning. Create the hash with:
+
+```sh
+htpasswd -nBC 10 cronn | cut -d: -f2
+```
+
+Pass it through the environment or a secret. In Compose files and `.env`
+files a literal `$` must be written as `$$`, or the value quoted with single
+quotes in an `.env` file.
+
+The production container uses host networking, so the dashboard listens on the
+host's network. Keep the default `127.0.0.1` or use a private address, and put
+an authenticating TLS-terminating reverse proxy in front of it, because the
+login is plain HTTP. Never expose the port to an untrusted network. An
+authenticated user can start and stop the configured backup jobs but cannot
+edit their commands. The dashboard keeps its job history in
+`/var/lib/cronn/cronn.db` inside the container. It is disposable and is lost
+when the container is recreated; pgBackRest, the status files and the logs
+remain the record of the backups.
+
 ## Production host PostgreSQL deployment
 
 For a host-installed PostgreSQL server, add the following service to the
@@ -127,9 +184,16 @@ services:
       # pgBackRest must see the same absolute path PostgreSQL reports.
       PGBACKREST_PG1_PATH: ${POSTGRES_DATA_DIR:?POSTGRES_DATA_DIR must be set}
       BACKUP_ALERT_WEBHOOK: ${BACKUP_ALERT_WEBHOOK:-}
+      # Optional web dashboard, off by default; see "Web dashboard" below.
+      # CRONN_WEB_ENABLED: "true"
+      # CRONN_WEB_ADDRESS: 127.0.0.1:8080
+      # CRONN_WEB_PASSWORD_HASH: ${CRONN_WEB_PASSWORD_HASH:?bcrypt hash required}
 
     entrypoint:
       - /usr/local/bin/backup-entrypoint.sh
+
+    # cronn stops running jobs 5 seconds after SIGTERM; leave room to finish.
+    stop_grace_period: 30s
 
     healthcheck:
       test: ["CMD", "/usr/local/bin/backup-healthcheck.sh"]
@@ -224,7 +288,7 @@ commands include:
 ```sh
 make up                 # build and start the test stack
 make ps                 # show service status
-make logs               # follow backup logs
+make logs               # follow backup logs, including scheduled job output
 make db-check           # check PostgreSQL readiness
 make backup-info        # list backup sets and WAL range
 make backup-check       # validate stanza and WAL archiving

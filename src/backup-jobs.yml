@@ -1,0 +1,20 @@
+# Backup schedule read by cronn. The CRON_TZ prefix keeps every time in UTC
+# whatever TZ the container has. Each command is distinct because cronn
+# identifies a job by its command line. Keep this in line with the schedule in
+# README.md and CLAUDE.md.
+jobs:
+  - name: hourly incremental backup
+    spec: "CRON_TZ=UTC 10 * * * *"
+    command: /usr/local/bin/backup-job.sh hourly incr
+
+  - name: daily full backup
+    spec: "CRON_TZ=UTC 0 2 * * *"
+    command: /usr/local/bin/backup-job.sh daily full
+
+  - name: weekly full backup
+    spec: "CRON_TZ=UTC 0 3 * * 0"
+    command: /usr/local/bin/backup-job.sh weekly full
+
+  - name: monthly full backup
+    spec: "CRON_TZ=UTC 0 4 1 * *"
+    command: /usr/local/bin/backup-job.sh monthly full

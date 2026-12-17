@@ -66,9 +66,18 @@ services:
       PGUSER: postgres
       PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
       BACKUP_ALERT_WEBHOOK: ${BACKUP_ALERT_WEBHOOK:-}
+      # The cronn web dashboard stays off unless CRONN_WEB_ENABLED=true. Enabling
+      # it requires a bcrypt hash; see README.md.
+      CRONN_WEB_ENABLED: ${CRONN_WEB_ENABLED:-false}
+      CRONN_WEB_ADDRESS: ${CRONN_WEB_ADDRESS:-}
+      CRONN_WEB_BASE_URL: ${CRONN_WEB_BASE_URL:-}
+      CRONN_WEB_PASSWORD_HASH: ${CRONN_WEB_PASSWORD_HASH:-}
 
     entrypoint:
       - /usr/local/bin/backup-entrypoint.sh
+
+    # cronn stops running jobs after 5 seconds; leave room for it to finish.
+    stop_grace_period: 30s
 
     healthcheck:
       test: ["CMD", "/usr/local/bin/backup-healthcheck.sh"]
@@ -87,7 +96,7 @@ services:
       - postgres_socket:/var/run/postgresql
 
       - ./pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
-      - ./backup-cron:/etc/pgbackrest/backup-cron:ro
+      - ./backup-jobs.yml:/etc/pgbackrest/backup-jobs.yml:ro
 
 volumes:
   pgdata:
