@@ -140,8 +140,10 @@ login is plain HTTP. Never expose the port to an untrusted network. An
 authenticated user can start and stop the configured backup jobs and enable or
 disable them, but cannot edit their commands. A disabled job stays disabled
 until the container is recreated, and the healthcheck only notices after 26
-hours without a successful backup. Set `CRONN_WEB_DISABLE_MANUAL=true` (off by
-default) to remove manual runs for a read-only dashboard. The dashboard keeps its job history in
+hours without a successful backup. `CRONN_WEB_DISABLE_MANUAL=true` (off by
+default) removes manual runs and stopping, but enabling and disabling jobs
+stays available to every authenticated user, so the dashboard is never
+read-only. The dashboard keeps its job history in
 `/var/lib/cronn/cronn.db` inside the container. It is disposable and is lost
 when the container is recreated; pgBackRest, the status files and the logs
 remain the record of the backups.
