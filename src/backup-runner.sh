@@ -4,6 +4,7 @@ set -Eeuo pipefail
 postgres_profile=/var/lib/postgresql/.bash_profile
 if [[ "$(id -u)" != 0 && -r "$postgres_profile" ]]; then
   # Cron does not start a login shell, so load the credentials written by the entrypoint.
+  # shellcheck source=/dev/null
   source "$postgres_profile"
 fi
 
@@ -56,6 +57,12 @@ latest_backup_label() {
   run_pgbackrest "${info_command[@]}" |
     awk '/^[[:space:]]+(full|diff|incr) backup:/ { label=$3 } END { print label }'
 }
+
+# A stop signals the whole process group, so pgBackRest ends as well. Waiting
+# for it before exiting keeps it from outliving this script. An interrupted
+# backup is neither a success nor a failure: no status is recorded and no
+# alert is sent.
+trap 'echo "Interrupted by SIGTERM; no status recorded." >&2; exit 143' TERM
 
 if run_backup; then
   label=$(latest_backup_label)

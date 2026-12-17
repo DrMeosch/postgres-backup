@@ -7,6 +7,18 @@
   "schedule": [
     "at any time"
   ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Update tool versions pinned in Dockerfile ARGs after a '# renovate:' comment",
+      "managerFilePatterns": [
+        "/(^|/)Dockerfile$/"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: extractVersion=(?<extractVersion>\\S+))?\\s+ARG \\S+=(?<currentValue>\\S+)"
+      ]
+    }
+  ],
   "packageRules": [
     {
       "matchManagers": [
