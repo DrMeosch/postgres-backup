@@ -1,4 +1,4 @@
-FROM postgres:16-bookworm
+FROM postgres:16-bookworm@sha256:13549a9e842d6c688c77087e518976f54fa998fb961eeb642e9f86ff0af27caa
 
 # renovate: datasource=github-releases depName=umputun/cronn extractVersion=^v(?<version>.+)$
 ARG CRONN_VERSION=1.18.1
